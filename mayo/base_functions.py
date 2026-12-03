@@ -4172,6 +4172,84 @@ def get_GC_CO_numbers(
 
     return GC_numbers, CO_numbers
 
+def get_GC_CO_per_Mb(
+    samples_SNVs: List[OverlapSwitchesTable],
+    query_genotypes: str | None = None,
+    min_percent: int | float = 70,
+    ) -> pd.DataFrame:
+    """
+    Counts GCs and COs per sample using only the clean (haploid, euploid) chromosomes, and normalizes them per Mb.
+
+    Unlike get_GC_CO_numbers(), samples with heterozygous or aneuploid chromosomes are NOT dropped as a whole:
+    only the affected chromosomes are left out, and the counts are divided by the length of the chromosomes
+    that were kept. This makes partial-genome samples comparable to full-genome samples.
+
+    Parameters:
+    samples_SNVs (List[OverlapSwitchesTable]): Sample objects with GC_dict, CO_dict, heterozygous_chromosomes and aneuploid_chromosomes.
+    query_genotypes (str | None): Genotypes joined with "+". If None, all samples are used.
+    min_percent (int | float): Samples with this percentage of detected parental SNPs or less are skipped.
+
+    Returns:
+    pd.DataFrame: One row per sample with columns Sample, Genotype, GC, CO, Mb_used, GC_per_Mb, CO_per_Mb,
+    Full_genome (True if no chromosome was left out) and Excluded_chromosomes.
+    """
+    from mayo.settings import config as cfg
+    from mayo.settings import genotype_dict as genotype_dict_master
+    from mayo.settings import chromosomes as reference_chromosomes
+    genotype_dict = genotype_dict_master[cfg["genotype_dict"]]
+
+    chr_lengths = {chromosome: length for chromosome, length in reference_chromosomes}
+    queried_samples = set(get_samples_with_genotype(query_genotypes, genotype_dict)) if query_genotypes is not None else None
+
+    rows = []
+    for sample in samples_SNVs:
+
+        if queried_samples is not None and sample.name not in queried_samples:
+            continue
+
+        if sample.percent <= min_percent:
+            print(f"{sample.name} sample has {min_percent}% or fewer of the detected parental SNPs. GC and CO numbers can be inaccurate. Skipping in summary.")
+            logging.warning(f"{sample.name} sample has {min_percent}% or fewer of the detected parental SNPs. Skipping in GC/CO per Mb summary.")
+            continue
+
+        excluded = set(sample.heterozygous_chromosomes or []) | set(sample.aneuploid_chromosomes or [])
+
+        if (sample.aneuploid == True or sample.heterozygous == True) and not excluded:
+            # flagged but no chromosome named: we can't tell which part of the genome to trust
+            print(f"{sample.name} is flagged aneuploid/heterozygous but lists no affected chromosomes. Skipping in summary.")
+            logging.warning(f"{sample.name} is flagged aneuploid/heterozygous but lists no affected chromosomes. Skipping in GC/CO per Mb summary.")
+            continue
+
+        kept_chromosomes = [chromosome for chromosome in chr_lengths if chromosome not in excluded]
+        if not kept_chromosomes:
+            print(f"{sample.name} has no haploid, euploid chromosomes left. Skipping in summary.")
+            logging.warning(f"{sample.name} has no haploid, euploid chromosomes left. Skipping in GC/CO per Mb summary.")
+            continue
+
+        n_GC = sum(len(sample.GC_dict.get(chromosome, [])) for chromosome in kept_chromosomes)
+        n_CO = sum(len(sample.CO_dict.get(chromosome, [])) for chromosome in kept_chromosomes)
+        Mb_used = sum(chr_lengths[chromosome] for chromosome in kept_chromosomes) / 1e6
+
+        rows.append({
+            "Sample": sample.name,
+            "Genotype": genotype_dict.get(sample.name),
+            "GC": n_GC,
+            "CO": n_CO,
+            "Mb_used": Mb_used,
+            "GC_per_Mb": n_GC / Mb_used,
+            "CO_per_Mb": n_CO / Mb_used,
+            "Full_genome": len(kept_chromosomes) == len(chr_lengths),
+            "Excluded_chromosomes": sorted(excluded & set(chr_lengths)),
+        })
+
+        logging.info(f"{sample.name}: {n_GC} GCs and {n_CO} COs on {len(kept_chromosomes)}/{len(chr_lengths)} chromosomes ({Mb_used:.2f} Mb)")
+
+    df = pd.DataFrame(rows, columns=["Sample", "Genotype", "GC", "CO", "Mb_used", "GC_per_Mb", "CO_per_Mb", "Full_genome", "Excluded_chromosomes"])
+    n_partial = int((~df["Full_genome"]).sum()) if len(df) else 0
+    print(f"Used {len(df)} samples for GC and CO per Mb ({len(df) - n_partial} full genome, {n_partial} with het/aneuploid chromosomes left out).")
+
+    return df
+
 def get_mutations_around_rec_ev(
         samples_SNVs: list[OverlapSwitchesTable], 
         genotype_dict: dict, 
@@ -4466,10 +4544,14 @@ def plot_GC_CO_distribution_by_genotype(
         query_genotypes: str | None = None,
         save_name: str | None = "distribution_haploid",
         show: bool = True
-        ) -> None:
+        ) -> pd.DataFrame:
     """
-    This function plots the distribution of GCs (Gene Conversions) and COs (Crossover events) for the given genotypes. 
-    It also calculates and prints the average, median, and standard deviation of GCs and COs.
+    This function plots the distribution of GCs (Gene Conversions) and COs (Crossover events) per Mb for the given genotypes.
+    It also calculates and prints the average, median, and standard deviation of GCs and COs per Mb.
+
+    Samples with heterozygous or aneuploid chromosomes are kept: only those chromosomes are left out and the counts
+    are divided by the length of the remaining chromosomes (see get_GC_CO_per_Mb). These partial-genome samples are
+    drawn in a second color.
 
     Parameters:
     samples_SNVs (DataFrame): A DataFrame containing information about the SNVs in the samples.
@@ -4478,43 +4560,76 @@ def plot_GC_CO_distribution_by_genotype(
     show (bool): If True, the plot is displayed. If False, the plot is not displayed.
 
     Returns:
-    None
-    """    
+    pd.DataFrame: the per-sample table from get_GC_CO_per_Mb().
+    """
     import statistics
 
-    GC_numbers, CO_numbers = get_GC_CO_numbers(samples_SNVs, query_genotypes=query_genotypes, min_percent=70)
+    df_per_Mb = get_GC_CO_per_Mb(samples_SNVs, query_genotypes=query_genotypes, min_percent=70)
 
-    #combine the GC and CO numbers into one dataframe for plotting
-    GC_CO_df = pd.DataFrame({"Event": ["GC"] * len(GC_numbers) + ["CO"] * len(CO_numbers), "Number": GC_numbers + CO_numbers})
+    if len(df_per_Mb) == 0:
+        print("No samples left to plot.")
+        return df_per_Mb
 
-    print(f"There are a total of {sum(GC_numbers)} GCs and {sum(CO_numbers)} COs in queried samples")
+    n_samples = len(df_per_Mb)
+    n_full = int(df_per_Mb["Full_genome"].sum())
+    n_partial = n_samples - n_full
+    full_label = f"Full genome (n={n_full})"
+    partial_label = f"Het/aneuploid chr. removed (n={n_partial})"
+    df_per_Mb["Genome"] = df_per_Mb["Full_genome"].map({True: full_label, False: partial_label})
+    genome_palette = {full_label: "#4C72B0", partial_label: "#DD8452"}
+    event_means = {"GC": df_per_Mb["GC_per_Mb"].mean(), "CO": df_per_Mb["CO_per_Mb"].mean()}
 
-    for data, name in [
-        (GC_numbers, "GCs"),
-        (CO_numbers, "COs"),
-        (GC_CO_df, "GCs and COs")]:
-        
-        #draw a distribution of GCs and COs as a violin plot with overlaid swarmplot
+    #combine the GC and CO numbers into one long dataframe for plotting
+    GC_CO_df = pd.concat([
+        pd.DataFrame({"Event": "GC", "Per_Mb": df_per_Mb["GC_per_Mb"], "Genome": df_per_Mb["Genome"]}),
+        pd.DataFrame({"Event": "CO", "Per_Mb": df_per_Mb["CO_per_Mb"], "Genome": df_per_Mb["Genome"]})],
+        ignore_index=True)
+
+    print(f"There are a total of {df_per_Mb['GC'].sum()} GCs and {df_per_Mb['CO'].sum()} COs in queried samples (clean chromosomes only)")
+
+    for event, name in [
+        ("GC", "GCs"),
+        ("CO", "COs"),
+        (None, "GCs and COs")]:
+
+        #draw a distribution of GCs and COs per Mb as a violin plot with overlaid swarmplot
         sns.set_style('whitegrid')
         sns.set_context("notebook", font_scale=3)
         plt.figure(figsize=(6, 6))
 
-        if name == "GCs and COs":
-            sns.violinplot(x="Event", y="Number", data=data, color="whitesmoke", inner="quartile", density_norm="width", linewidth=3)
-            sns.swarmplot(x="Event", y="Number", data=data, alpha=0.8, size=7, edgecolor="black")
+        if event is None:
+            sns.violinplot(x="Event", y="Per_Mb", data=GC_CO_df, color="whitesmoke", inner="quartile", density_norm="width", linewidth=3)
+            sns.swarmplot(x="Event", y="Per_Mb", hue="Genome", hue_order=[full_label, partial_label], palette=genome_palette, data=GC_CO_df, alpha=0.8, size=7, edgecolor="black")
         else:
-            sns.violinplot(y=data, color="whitesmoke", inner="quartile", density_norm="width", linewidth=3)
-            sns.swarmplot(y=data, alpha=0.9, size=8, edgecolor="black")
+            data = GC_CO_df[GC_CO_df["Event"] == event]
+            sns.violinplot(y="Per_Mb", data=data, color="whitesmoke", inner="quartile", density_norm="width", linewidth=3)
+            sns.swarmplot(y="Per_Mb", hue="Genome", hue_order=[full_label, partial_label], palette=genome_palette, data=data, alpha=0.9, size=8, edgecolor="black")
 
-        plt.title(f"Distribution of {name}", fontsize=20, fontweight="bold")
-        ymin, ymax = plt.gca().get_ylim()
+        ax = plt.gca()
+
+        if n_partial > 0:
+            plt.legend(fontsize=12, title=None, loc="upper left", bbox_to_anchor=(1.02, 1))
+        elif ax.get_legend() is not None:
+            ax.get_legend().remove()
+
+        plt.title(f"Distribution of {name} per Mb\n(n = {n_samples} samples)", fontsize=20, fontweight="bold")
+        ymin, ymax = ax.get_ylim()
         y_span = ymax - ymin
         y_span_percent_pad = y_span * 0.03
-        plt.gca().set_ylim(bottom=0 - y_span_percent_pad)
-        plt.gca().yaxis.set_major_locator(plt.MultipleLocator(10)) #make y ticks every 10
+        # extra headroom on top for the mean labels
+        ax.set_ylim(bottom=0 - y_span_percent_pad, top=ymax + y_span * 0.12)
+
+        # mark the mean of each violin with a red line and write its value above the violin
+        events_on_plot = ["GC", "CO"] if event is None else [event]
+        for x_position, plotted_event in enumerate(events_on_plot):
+            mean_value = event_means[plotted_event]
+            ax.hlines(mean_value, x_position - 0.3, x_position + 0.3, colors="red", linewidth=3, zorder=5)
+            ax.text(x_position, ymax + y_span * 0.05, f"mean = {mean_value:.2f}",
+                    ha="center", va="center", fontsize=14, fontweight="bold", color="red")
+
         plt.xticks(fontsize=18, fontweight="bold")
         plt.yticks(fontsize=18, fontweight="bold")
-        plt.ylabel("Number of Events", fontsize=20, fontweight="bold")
+        plt.ylabel("Events per Mb", fontsize=20, fontweight="bold")
         plt.xlabel("Event Type", fontsize=20, fontweight="bold")
 
         if save_name is not None:
@@ -4525,20 +4640,24 @@ def plot_GC_CO_distribution_by_genotype(
                 n_genotypes = genotype_part.count("+") + 1
                 genotype_part = f"{n_genotypes}_genotypes_{hashlib.sha1(genotype_part.encode('utf-8')).hexdigest()[:8]}"
                 logging.info(f"{name}: genotype list too long for a file name; saved as '{genotype_part}' ({query_genotypes})")
-            plt.savefig(f"figures/{name}_{save_name}_{genotype_part}.png", dpi=300, bbox_inches='tight')
-        
+            os.makedirs("figures/GC_CO_Analysis", exist_ok=True)
+            plt.savefig(f"figures/GC_CO_Analysis/{name}_per_Mb_{save_name}_{genotype_part}.png", dpi=300, bbox_inches='tight')
+
         if show:
             plt.show()
         else:
             plt.close()
 
-    print(f"Average GCs: {sum(GC_numbers) / len(GC_numbers)}")
-    print(f"Median GCs: {statistics.median(GC_numbers)}")
-    print(f"Standard deviation GCs: {statistics.stdev(GC_numbers)}")
+    for column, name in [("GC_per_Mb", "GCs"), ("CO_per_Mb", "COs")]:
+        values = df_per_Mb[column].tolist()
+        print(f"Average {name} per Mb: {statistics.mean(values):.3f}")
+        print(f"Median {name} per Mb: {statistics.median(values):.3f}")
+        if len(values) >= 2:
+            print(f"Standard deviation {name} per Mb: {statistics.stdev(values):.3f}")
+        else:
+            print(f"Standard deviation {name} per Mb: n/a (only 1 sample)")
 
-    print(f"Average COs: {sum(CO_numbers) / len(CO_numbers)}")
-    print(f"Median COs: {statistics.median(CO_numbers)}")
-    print(f"Standard deviation COs: {statistics.stdev(CO_numbers)}")
+    return df_per_Mb.drop(columns="Genome")
 
 def find_chromosome_length(chromosome_name: str, chromosomes) -> int:
     """
@@ -5444,7 +5563,8 @@ def plot_GC_CO_distribution_by_genotype_box(
     plt.xlabel("Event Type", fontsize=20, fontweight="bold")
 
     if save_name is not None:
-        plt.savefig(f"figures/GC_and_CO_{save_name}_{query_genotypes}.png", dpi=300, bbox_inches='tight')
+        os.makedirs("figures/GC_CO_Analysis", exist_ok=True)
+        plt.savefig(f"figures/GC_CO_Analysis/GC_and_CO_{save_name}_{query_genotypes}.png", dpi=300, bbox_inches='tight')
 
     if show:
         plt.show()
@@ -6447,6 +6567,7 @@ def create_project_directory_tree():
             'figures/clusters',
             'figures/combined',
             'figures/contextFigs',
+            'figures/GC_CO_Analysis',
             'figures/coverage',
             'figures/mutations_around_rec_events',
             'figures/null_hypothesis',
