@@ -15,7 +15,7 @@ reference genotype.
 | `cluster_association_chi2.py` | Chi-squared test of recombination-associated clusters, every genotype vs. the reference (replaces the old notebook cells that needed counts typed in by hand). |
 | `cluster_analysis.py` | Updated: shared colors/genotypes, `REFERENCE_GENOTYPE` setting, log file, CSV of all p-values. |
 | `cluster_coordination.py` | Updated: shared colors/genotypes, `REFERENCE_GENOTYPE` setting (was hard-coded to ung1∆). |
-| `report_rtg_risk()` (in `mayo`) | Lists samples at risk of being Return-To-Growth (APSC < 30) with their coverage plot. Runs in notebook cell 7. |
+| `report_rtg_risk()` (in `mayo`) | Lists samples at risk of being Return-To-Growth (more than 7 heterozygous chromosomes) with their coverage plot and switches map. Runs in notebook cell 7. |
 
 ## 1. Run everything on your own computer
 
@@ -42,6 +42,7 @@ python run_notebook.py --skip 5 9             # skip cells (e.g. the long ones, 
 python run_notebook.py --only 2 20-29         # run only some cells
 python run_notebook.py --rerun-all            # reprocess every sample (ignore the sample cache)
 python run_notebook.py --rerun JL102_R1       # reprocess only these samples
+python run_notebook.py --fast                 # skip drawing switch/overlap maps (much faster, same results)
 ```
 
 **Only new samples are processed.** The slow per-sample steps (import, filters, ploidy, recombination
@@ -133,22 +134,24 @@ and was given `tab:green`. Change any of them in the one file.
 
 Notebook cell 7 runs `report_rtg_risk()` after the parental SNP data are loaded. It:
 
-1. Takes each sample's APSC (average per-SNP coverage, the number in the coverage plot names
-   `figures/coverage/<sample>_(APSC-<value>)_SNP_coverage_map.png`).
-2. Flags samples with APSC < 30 (`apsc_threshold=30` to change).
-3. Writes `outputs/rtg_risk_report.csv` (lowest APSC first) with genotype, APSC, the coverage plot path,
-   whether the sample is already in `rtg_list`, and an `action` column (`CHECK coverage plot`, `already in rtg_list`, `ok`).
-4. Prints the samples to check as ready-to-paste lines, e.g. `"JL587_S3",  # APSC 10.84, ung1∆SNPlessmsh2∆`.
+1. Counts each sample's heterozygous nuclear chromosomes (from cell 5: a chromosome is heterozygous
+   when more than 20% of its SNPs have a frequency of 35-70%). A haploid spore should have (almost) none.
+2. Flags samples with more than 7 heterozygous chromosomes (`max_heterozygous_chromosomes=7` to change).
+3. Writes `outputs/rtg_risk_report.csv` (most heterozygous chromosomes first) with genotype, the number and
+   list of heterozygous chromosomes, the coverage plot and switches map paths, whether the sample is already
+   in `rtg_list`, and an `action` column (`CHECK sample`, `already in rtg_list`, `ok`).
+4. Prints the samples to check as ready-to-paste lines, e.g. `"JL1084_S",  # 11 heterozygous chromosomes, ung1∆msh6∆_NonSelected`.
 
-Open the coverage plot of each flagged sample, then paste its line into `mayo/settings/chromosome_lengths.py`:
+Open the coverage plot (`figures/coverage/`, heterozygous SNPs drawn as X) or switches map
+(`figures/switches/`, drawn in cell 9) of each flagged sample, then paste its line into `mayo/settings/chromosome_lengths.py`:
 
 - **RTG** → `rtg_list`: the sample is removed from the analysis (notebook cell 14).
 - **Not RTG** → `rtg_checked_ok` (just below `rtg_list`): the sample stays in the analysis and is
   **not flagged again** in later runs. Adding the date to the comment helps, e.g.
-  `"JL587_S3",  # APSC 10.84, ung1∆SNPlessmsh2∆ - checked 2026-11-11, OK`.
+  `"JL1084_S",  # 11 heterozygous chromosomes, ung1∆msh6∆_NonSelected - checked 2026-11-30, OK`.
 
-Each run then only lists new low-APSC samples. The report's `action` column shows
-`CHECK coverage plot`, `already in rtg_list`, `checked OK (rtg_checked_ok)` or `ok`. To re-check a sample,
+Each run then only lists new flagged samples. The report's `action` column shows
+`CHECK sample`, `already in rtg_list`, `checked OK (rtg_checked_ok)` or `ok`. To re-check a sample,
 delete its line from `rtg_checked_ok`.
 
 ## 5. Chi-squared test of cluster association (old notebook cells 42-43)
@@ -179,22 +182,50 @@ setting at the top (or `--reference` / `--genotypes` on the command line).
 | `cluster_analysis.py` | `outputs/logs/cluster_analysis.log` | `outputs/clusters/stats_vs_<reference>_<settings>.csv` (p-values of every genotype vs. reference, for each metric), `figures/clusters/` |
 | `cluster_coordination.py` | `outputs/logs/cluster_coordination.log` | `outputs/cluster_length_meta_test_df_JT_vs_<reference>.csv` (Mann-Whitney p-values per cluster type), `figures/cluster_types_by_pval/`, `figures/cluster_length_violin_by_pval/` |
 
-## 6b. Check the mismatch-repair deletions in the BAMs (`mmr_depth_check.sge`)
+## 6b. Check the mismatch-repair deletions in the BAMs (`mmr_depth_check.sh`)
 
 Confirms each mutant carries its deletion by measuring read depth (`samtools bedcov`) over
 MSH2, MSH3, MSH6 and MLH1, with UNG1 as a control (deleted in every strain). It needs the
 BAM files; CLC read mappings must first be exported as BAM (CLC: *Export → BAM*).
 
-```
-qsub -v BAM_DIR=/path/to/bams mmr_depth_check.sge
-qsub -v BAM_DIR=/path/to/bams,MIN_MAPQ=30 mmr_depth_check.sge
-```
+**Files** (one folder on the cluster; submit from it): `mmr_depth_check.sh`, `mmr_depth_check.py`,
+`sample_genotypes.py`, plus the BAMs (anywhere; `.bai` indexes are made if missing). Not needed:
+the reference FASTA, `data/`, the rest of `mayo/`.
 
-- Check the `<-- EDIT` lines first (`-pe`, `module load samtools`), as for `run_mayomate.sge`.
-- Sample names are the first 8 characters of the BAM name (`NAME_CHARS=8`), matched against
-  `sample_genotypes.py`. The screen report says how many BAMs were not found there. If that's most of
-  them, the BAM names don't start like the CSV names; set `NAME_CHARS` or rename.
+**Python environment:** made automatically. The script creates a `venv_hpc/` folder next to itself
+(pandas + matplotlib) the first time it runs, and reuses it after that. `myenv` from your PC is
+Windows-only and can't be used on the cluster, so don't copy it. Because compute nodes often have
+no internet, create it once on the login node:
+```
+bash mmr_depth_check.sh setup        # ~1-2 min; ends with "Environment OK: venv_hpc ..."
+```
+Setup finds a Python 3.9+ by itself: first the module named in `PYTHON_MODULE` (blank by default),
+then a `python3.X` already on the PATH, then the newest `python`/`anaconda`/`miniconda` module the
+cluster lists. It prints which one it used and remembers that module for later runs. If it can't
+find one, run `module spider python` and put an exact name from that list in `PYTHON_MODULE`.
+To rebuild it (e.g. after changing `PYTHON_MODULE`), delete the `venv_hpc/` folder and run setup again.
+
+**Run:** edit the **CONFIG** section at the top of `mmr_depth_check.sh` (BAM folder, results folder,
+genotype file, modules, `NAME_CHARS`, `MIN_MAPQ`), then
+```
+qsub mmr_depth_check.sh
+tail -f mmr_depth.o<jobid>
+```
+The job checks every path first and stops with a clear message if one is wrong. Also check the `#$`
+scheduler lines (`-pe smp`, `-q`) as for `run_mayomate.sge`. To resume a stopped run, set `RESUME_DIR`
+to its folder.
+
+- BAM names only need the sample ID; the genotype is looked up in `sample_genotypes.py`. First the
+  first 8 characters of the name are tried (`NAME_CHARS=8`, the notebook's rule, e.g. `JL581_S3`), then
+  the bare sample ID (`JL581`, leading zeros ignored), used only if all its entries have one genotype.
+  The `matched_by` column says which rule matched; BAMs with no match are still called but not checked.
 - Any contig naming works (`ref|NC_001147|`, `NC_001147.6`, `chrXV`, `XV`, `chr15`).
+- BAMs aligned to the lab reference (`S288C_reference_sequencewoUra3wUra329wNAT.fa`) and to standard
+  S288C R64 both work, even mixed. The ura3-29 reporter inserted in chrIII moves MSH3 by +2,723 bp
+  (279,487–282,543 instead of 276,764–279,820); the job sees which reference each BAM used from its
+  chrIII length and shifts MSH3 for it. A chrIII of any other length gets a warning.
+- If every gene comes back LOW_DEPTH, the BAMs' mapping qualities may be on a different scale
+  (e.g. some CLC exports): rerun with `MIN_MAPQ=0`.
 - Each gene gets **DELETED** (≥90% of the ORF has no reads), **PARTIAL** (≥200 bp of the ORF has no
   reads, e.g. only the 5′ end), **PRESENT** or **LOW_DEPTH**. "No reads" = below 10% of the chromosome's mean depth.
 - Results go to `outputs/mmr_depth_check/<date_time>_job<id>/`:

@@ -22,15 +22,8 @@ GENOTYPES = ANALYSIS_GENOTYPES           # genotypes to include; all by default.
 # Command line overrides:  python cluster_coordination.py --reference ung1∆SNPless --genotypes ung1∆SNPless ung1∆SNPlessmsh2∆
 # =====================================================================
 
-os.makedirs("outputs/logs", exist_ok=True)
-logging.basicConfig(
-    handlers=[logging.FileHandler(
-        filename="outputs/logs/cluster_coordination.log", 
-        encoding='utf-8', 
-        mode='w')],
-    level=logging.INFO,
-    format='%(levelname)s:.%(funcName)s: %(message)s',
-    force=True)
+# Logging is set up in the __main__ block, so importing this module (e.g. from
+# build_master_sample_table.py) does not overwrite outputs/logs/cluster_coordination.log.
 logger = logging.getLogger(__name__)
 
 genotype_dict = genotype_dict_master[cfg["genotype_dict"]]
@@ -193,18 +186,40 @@ def get_cluster_dict(
 
     return clusters_df, cluster_dict
 
+def count_samples_per_genotype(genotypes: list, sample_set: str, remove_rtg: bool = True) -> dict:
+    """
+    Number of samples of each genotype that go into the analysis for this sample_set
+    (same selection as get_cluster_dict: RTG samples removed, haploid/aneuploid filter applied).
+    Samples without any clusters are counted too.
+    """
+    from mayo.settings import rtg_list
+    counts = {}
+    for g in genotypes:
+        samples = [s for s, gt in genotype_dict.items() if gt == g]
+        if remove_rtg:
+            samples = [s for s in samples if s not in rtg_list]
+        if sample_set == "haploid":
+            samples = [s for s in samples if s in haploid_samples]
+        elif sample_set == "aneuploid":
+            samples = [s for s in samples if s not in haploid_samples]
+        counts[g] = len(samples)
+    return counts
+
 def plot_stacked_bar_chart_clusters(
         master_df_bar: pd.DataFrame,
         title: str = "Proportion of Cluster Types",
         order: list | None = None,
-        save_name: str|None = None) -> None:
+        save_name: str|None = None,
+        n_samples: dict | None = None) -> None:
     """
     This function plots a stacked bar chart of cluster types by genotype.
 
     Parameters:
     master_df_bar (pd.DataFrame): The DataFrame containing the data to be plotted.
-    save_name (str|None): The name of the file where the plot will be saved. 
+    save_name (str|None): The name of the file where the plot will be saved.
                           If None, the plot will not be saved. Default is None.
+    n_samples (dict|None): {genotype: number of samples}; written as "N=##" under each bar.
+                           Default is None (no N labels).
 
     Returns:
     None: The function displays the plot and does not return any value.
@@ -261,20 +276,25 @@ def plot_stacked_bar_chart_clusters(
     plt.ylabel("% of Clusters", fontsize=20, fontweight='bold')
     plt.xticks(rotation=45, fontstyle='italic', fontsize=tick_fontsize, ha='right', rotation_mode='anchor')
     plt.legend(loc='center left', bbox_to_anchor=(1.0, 0.5), fontsize=12)
+    if n_samples is not None:
+        from mayo.clusters.visualize_all_cluster_data_summary import add_n_labels
+        add_n_labels(ax, counts=n_samples, fontsize=tick_fontsize - 4)
     plt.tight_layout()
     if save_name is not None:
         plt.savefig(save_name, dpi=300)
     #plt.show()
     plt.close()
  
-def plot_cluster_length(master_df: pd.DataFrame, save_name: str|None = None) -> None:
+def plot_cluster_length(master_df: pd.DataFrame, save_name: str|None = None, n_samples: dict | None = None) -> None:
     """
     This function plots a stacked bar chart of cluster types by genotype.
 
     Parameters:
     master_df_bar (pd.DataFrame): The DataFrame containing the data to be plotted.
-    save_name (str|None): The name of the file where the plot will be saved. 
+    save_name (str|None): The name of the file where the plot will be saved.
                           If None, the plot will not be saved. Default is None.
+    n_samples (dict|None): {genotype: number of samples}; shown as "genotype (N=##)" in the legend.
+                           Default is None (plain genotype names).
 
     Returns:
     None: The function displays the plot and does not return any value.
@@ -316,6 +336,10 @@ def plot_cluster_length(master_df: pd.DataFrame, save_name: str|None = None) -> 
     ax.set_ylabel("Cluster Length (kb)", fontsize=45)
     #place the legend outside of the plot
     ax.legend(fontsize=30, title_fontsize=45, title="Genotype", loc="upper left", bbox_to_anchor=(1, 1))
+    if n_samples is not None:
+        for t in ax.get_legend().get_texts():
+            if t.get_text() in n_samples:
+                t.set_text(f"{t.get_text()} (N={n_samples[t.get_text()]})")
     #for t, l in zip(ax.legend_.texts, ["ung1∆", "ung1∆NAT", "exo1-nd", "pol32∆", "exo1-nd pol32∆", "sgs1∆C", "exo1-nd sgs1∆C"]):
      #   t.set_text(l)
      #   t.set_fontsize(30)
@@ -452,6 +476,16 @@ def cluster_type_mann_whitney(master_df: pd.DataFrame, reference: str = REFERENC
 
 if __name__ == "__main__":
 
+    os.makedirs("outputs/logs", exist_ok=True)
+    logging.basicConfig(
+        handlers=[logging.FileHandler(
+            filename="outputs/logs/cluster_coordination.log",
+            encoding='utf-8',
+            mode='w')],
+        level=logging.INFO,
+        format='%(levelname)s:.%(funcName)s: %(message)s',
+        force=True)
+
     snp_support_vals: list[int] = [
         1, 
         #2
@@ -567,6 +601,15 @@ if __name__ == "__main__":
 
                         master_df = pd.concat([master_df, cluster_df], ignore_index=True)
 
+                    if master_df.empty:
+                        msg = (f"No clusters for any genotype in {sample_set}, {cluster_association}, "
+                               f"{association_feature}, pval {cluster_data_dir}; skipping this combination")
+                        logging.warning(msg)
+                        print(msg)
+                        continue
+
+                    n_samples = count_samples_per_genotype(GENOTYPES, sample_set)
+
                     #rename the columns
                     master_df_bar = master_df.copy()
                     rename_dict = {
@@ -584,6 +627,10 @@ if __name__ == "__main__":
                     master_df_bar = master_df_bar.groupby(['genotype', 'cluster_type'])['cluster_length'].count().reset_index().copy()
                     master_df_bar = master_df_bar.pivot(index='genotype', columns='cluster_type', values='cluster_length')
                     master_df_bar = master_df_bar.fillna(0)
+                    # small groups may have no clusters of some type: add those columns as 0
+                    for col in rename_dict.values():
+                        if col not in master_df_bar.columns:
+                            master_df_bar[col] = 0
 
                     master_df_bar["non-switching"] = master_df_bar["C-tract"] + master_df_bar["G-tract"]
                     #if column is not present, add it with 0
@@ -635,7 +682,8 @@ if __name__ == "__main__":
                     plot_stacked_bar_chart_clusters(
                         proportion_master_df_bar, 
                         save_name=f"figures/cluster_types_by_pval/{cluster_caller}/cluster_types_by_genotype_stacked_bar_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp_proportion_number_of_clusters.png",
-                        order=GENOTYPES)
+                        order=GENOTYPES,
+                        n_samples=n_samples)
 
                     master_df['cluster_type'] = master_df['cluster_type'].replace({
                         'non_switching_C':             'C-tract',
@@ -666,7 +714,8 @@ if __name__ == "__main__":
                     
                     plot_cluster_length(
                         master_df,
-                        save_name=f"figures/cluster_length_violin_by_pval/{cluster_caller}/cluster_length_violinplot_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp.png")
+                        save_name=f"figures/cluster_length_violin_by_pval/{cluster_caller}/cluster_length_violinplot_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp.png",
+                        n_samples=n_samples)
 
                     proportion_ssdna_df = master_df.groupby(['genotype', 'cluster_type'])['cluster_length'].sum().reset_index().copy()
                     proportion_ssdna_df = proportion_ssdna_df.pivot(index='genotype', columns='cluster_type', values='cluster_length')
@@ -682,7 +731,8 @@ if __name__ == "__main__":
                         proportion_ssdna_df, 
                         save_name=f"figures/cluster_types_by_pval/{cluster_caller}/cluster_types_by_genotype_stacked_bar_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp_proportion_ssdna.png",
                         title="ssDNA Contribution by Cluster Type",
-                        order=GENOTYPES)
+                        order=GENOTYPES,
+                        n_samples=n_samples)
                     
                     master_df["genotype"] = master_df["genotype"].replace({
                         "ung1∆":         "ung1∆", 

@@ -3930,6 +3930,8 @@ def plot_proportion_A3A_mutations(
 
     #replace in genotype_include list as well
     genotypes_include = [replace_dict.get(i, i) for i in genotypes_include]
+    # leave out genotypes without samples so they don't show up as empty columns
+    genotypes_include = [g for g in genotypes_include if g in set(df["Genotype"])]
 
 
     #print out the A3A fraction (average) for each genotype
@@ -4197,10 +4199,20 @@ def get_mutations_around_rec_ev(
     from mayo.settings import rtg_list
     genotype_dict_inv = invert_dict(genotype_dict)
 
+    # genotypes without samples in genotype_dict (e.g. renamed ones still listed in the notebook) select no samples
+    focus_samples = None
+    if focus_genotype is not None:
+        missing = [g for g in focus_genotype.split("+") if g not in genotype_dict_inv]
+        if missing:
+            logging.warning(f"get_mutations_around_rec_ev: no samples with genotype {missing} in genotype_dict; skipping them.")
+        focus_samples = set(sum([genotype_dict_inv.get(g, []) for g in focus_genotype.split("+")], []))
+
     master_relative_GC_df = pd.DataFrame()
     master_relative_CO_df = pd.DataFrame()
 
     for sample in samples_SNVs:
+        if focus_samples is not None and sample.name not in focus_samples:
+            continue
         print(f"Processing {sample.name}...")
 
         GC_dict = sample.GC_dict.copy()
@@ -4210,9 +4222,6 @@ def get_mutations_around_rec_ev(
         if sample.name in rtg_list:
             print(f"Skipping {sample.name} as it's in the rtg_list.")
             logging.info(f"Skipping {sample.name} as it's in the rtg_list.")
-            continue
-
-        if focus_genotype is not None and sample.name not in sum([genotype_dict_inv[i] for i in focus_genotype.split("+")], []):
             continue
 
         if homozygous_only:
@@ -7022,114 +7031,118 @@ def create_similarity_matrix(sample_list):
 
 
 def report_rtg_risk(
-        samples_parental_SNPs: list | None = None,
+        samples_parental_SNPs: list,
         genotype_dict: dict | None = None,
-        apsc_threshold: float = 30,
+        max_heterozygous_chromosomes: int = 7,
         coverage_fig_dir: str = "figures/coverage",
+        switches_fig_dir: str = "figures/switches",
         out_path: str = "outputs/rtg_risk_report.csv",
         ) -> pd.DataFrame:
     """
-    List samples at risk of being Return-To-Growth (RTG), based on APSC (average per-SNP coverage).
+    List samples at risk of being Return-To-Growth (RTG), based on how many chromosomes are heterozygous.
 
-    Samples with APSC < apsc_threshold are flagged "CHECK": open their coverage plot
-    (column 'coverage_plot') and add them to mayo/settings/chromosome_lengths.py:
-    to rtg_list if they are RTG (removed from analysis), or to rtg_checked_ok if they
-    are fine (kept, and not flagged again).
+    A haploid spore should have (almost) no heterozygous chromosomes. A sample with more than
+    max_heterozygous_chromosomes heterozygous nuclear chromosomes (mitochondrial DNA not counted)
+    is flagged "CHECK": open its coverage plot (heterozygous SNPs are drawn as X) or switches map
+    and add it to mayo/settings/chromosome_lengths.py: to rtg_list if it is RTG (removed from
+    analysis), or to rtg_checked_ok if it is fine (kept, and not flagged again).
 
-    APSC is taken from the sample objects when available (set by performHeterozygosityAndPloidyAnalysis),
-    otherwise it is read from the coverage plot file names in coverage_fig_dir
-    ("<sample>_(APSC-<value>)_SNP_coverage_map.png"), so the report also works without rerunning anything.
+    Heterozygous chromosomes come from SampleTable.findHeterozygousChromosomes()
+    (run by performHeterozygosityAndPloidyAnalysis): a chromosome is heterozygous when more than
+    20% of its SNPs have a frequency of 35-70%.
 
     Parameters:
-        samples_parental_SNPs: list of SampleTable objects (optional).
+        samples_parental_SNPs: list of SampleTable objects (after performHeterozygosityAndPloidyAnalysis).
         genotype_dict: sample name -> genotype (optional, adds a genotype column).
-        apsc_threshold: APSC below this value is flagged. Default 30.
-        coverage_fig_dir: folder with the coverage plots.
-        out_path: CSV to write (sorted from lowest APSC).
+        max_heterozygous_chromosomes: samples with MORE heterozygous chromosomes than this are flagged. Default 7.
+        coverage_fig_dir: folder with the coverage plots ("<sample>_(APSC-<value>)_SNP_coverage_map.png").
+        switches_fig_dir: folder with the switches maps ("<sample>_switches.png").
+        out_path: CSV to write (most heterozygous chromosomes first).
 
     Returns:
         pd.DataFrame with one row per sample.
     """
-    import re
+    import glob
     from .settings import rtg_list, rtg_checked_ok
 
-    rows = {}
+    try:
+        from .settings import config as cfg
+        mito_chromosomes = set(cfg["mitochondrial_chr_name"])
+    except Exception:
+        mito_chromosomes = {"chrM", "chrMT", "M", "MT", "ref|NC_001224|"}
 
-    # 1) coverage plot file names (always available if plots were saved)
-    pattern = re.compile(r"^(?P<sample>.+)_\(APSC-(?P<apsc>[\d.]+)\)_SNP_coverage_map\.png$")
-    if os.path.isdir(coverage_fig_dir):
-        for fname in os.listdir(coverage_fig_dir):
-            m = pattern.match(fname)
-            if not m:
-                continue
-            path = os.path.join(coverage_fig_dir, fname)
-            sample, mtime = m.group("sample"), os.path.getmtime(path)
-            previous = rows.get(sample)
-            if previous is None or mtime > previous["_mtime"]:
-                rows[sample] = {
-                    "sample": sample,
-                    "APSC": float(m.group("apsc")),
-                    "APSC_source": "plot file name",
-                    "coverage_plot": path,
-                    "n_coverage_plots": (previous["n_coverage_plots"] + 1) if previous else 1,
-                    "_mtime": mtime,
-                }
-            else:
-                previous["n_coverage_plots"] += 1
+    def newest(pattern):
+        hits = glob.glob(pattern)
+        return max(hits, key=os.path.getmtime) if hits else None
 
-    # 2) values stored on the sample objects (most up to date) override file names
+    rows = []
     for sample in samples_parental_SNPs or []:
-        apsc = getattr(sample, "apsc", None)
-        row = rows.setdefault(sample.name, {"sample": sample.name, "coverage_plot": None, "n_coverage_plots": 0, "_mtime": 0})
-        if apsc is not None:
-            row["APSC"] = float(apsc)
-            row["APSC_source"] = "sample object"
-            expected_plot = os.path.join(coverage_fig_dir, f"{sample.name}_(APSC-{round(apsc, 2)})_SNP_coverage_map.png")
-            if os.path.exists(expected_plot):
-                row["coverage_plot"] = expected_plot
-        row["aneuploid_chromosomes"] = ", ".join(getattr(sample, "aneuploid_chromosomes", None) or [])
-        row["heterozygous_chromosomes"] = ", ".join(getattr(sample, "heterozygous_chromosomes", None) or [])
+        het_chr = [c for c in (getattr(sample, "heterozygous_chromosomes", None) or []) if c not in mito_chromosomes]
+        aneu_chr = [c for c in (getattr(sample, "aneuploid_chromosomes", None) or []) if c not in mito_chromosomes]
+        rows.append({
+            "sample": sample.name,
+            "n_heterozygous_chromosomes": len(het_chr),
+            "heterozygous_chromosomes": ", ".join(het_chr),
+            "aneuploid_chromosomes": ", ".join(aneu_chr),
+            "coverage_plot": newest(os.path.join(glob.escape(coverage_fig_dir), f"{glob.escape(sample.name)}_(APSC-*)_SNP_coverage_map.png")),
+            "switches_map": newest(os.path.join(glob.escape(switches_fig_dir), f"{glob.escape(sample.name)}_switches.png")),
+            "heterozygosity_known": getattr(sample, "heterozygous_chromosomes", None) is not None,
+        })
 
     if not rows:
-        logging.warning(f"report_rtg_risk: no APSC values found (no sample objects with .apsc and no plots in {coverage_fig_dir})")
+        logging.warning("report_rtg_risk: no samples given")
         return pd.DataFrame()
 
-    df = pd.DataFrame(rows.values()).drop(columns=["_mtime"])
+    df = pd.DataFrame(rows)
+    unknown = df[~df["heterozygosity_known"]]
+    if len(unknown):
+        msg = (f"report_rtg_risk: {len(unknown)} samples have no heterozygous_chromosomes "
+               f"(performHeterozygosityAndPloidyAnalysis not run?): {', '.join(unknown['sample'])}")
+        logging.warning(msg)
+        print(f"Warning: {msg}")
     if genotype_dict is not None:
         df.insert(1, "genotype", df["sample"].map(genotype_dict).fillna("not in genotype_dict"))
     df["in_rtg_list"] = df["sample"].isin(rtg_list)
     df["checked_ok"] = df["sample"].isin(rtg_checked_ok)
-    df["at_risk"] = df["APSC"] < apsc_threshold
+    df["at_risk"] = df["n_heterozygous_chromosomes"] > max_heterozygous_chromosomes
     df["action"] = np.select(
         [df["at_risk"] & df["in_rtg_list"],
          df["at_risk"] & df["checked_ok"],
          df["at_risk"]],
-        ["already in rtg_list", "checked OK (rtg_checked_ok)", "CHECK coverage plot"],
+        ["already in rtg_list", "checked OK (rtg_checked_ok)", "CHECK sample"],
         default="ok")
     both = df[df["in_rtg_list"] & df["checked_ok"]]
     if len(both):
         logging.warning(f"In both rtg_list and rtg_checked_ok (rtg_list wins, sample is removed): {', '.join(both['sample'])}")
         print(f"Warning: in both rtg_list and rtg_checked_ok (rtg_list wins, sample is removed): {', '.join(both['sample'])}")
-    df = df.sort_values("APSC").reset_index(drop=True)
+    # samples still to check first, then most heterozygous chromosomes first
+    df["_to_check_first"] = (df["action"] != "CHECK sample").astype(int)
+    df = (df.sort_values(["_to_check_first", "n_heterozygous_chromosomes", "sample"], ascending=[True, False, True])
+            .drop(columns="_to_check_first").reset_index(drop=True))
 
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     df.to_csv(out_path, index=False, encoding="utf-8")
 
-    to_check = df[df["action"] == "CHECK coverage plot"]
-    msg = (f"RTG risk report: {len(df)} samples, {int(df['at_risk'].sum())} with APSC < {apsc_threshold}: "
+    to_check = df[df["action"] == "CHECK sample"]
+    # only the samples still to check (not yet in rtg_list or rtg_checked_ok); empty when there are none.
+    # UTF-8 with BOM so Excel shows the ∆ characters.
+    to_check_path = out_path.replace(".csv", "_to_check.csv")
+    try:
+        to_check.to_csv(to_check_path, index=False, encoding="utf-8-sig")
+    except PermissionError:
+        logging.warning(f"{to_check_path} is open in another program (Excel?); not updated")
+    msg = (f"RTG risk report: {len(df)} samples, {int(df['at_risk'].sum())} with more than "
+           f"{max_heterozygous_chromosomes} heterozygous chromosomes: "
            f"{int((df['action'] == 'already in rtg_list').sum())} in rtg_list, "
            f"{int((df['action'] == 'checked OK (rtg_checked_ok)').sum())} checked OK, "
-           f"{len(to_check)} still to check -> {out_path}")
+           f"{len(to_check)} still to check -> {out_path} (only those: {to_check_path})")
     logging.info(msg)
     print(msg)
     if len(to_check):
-        print("\nSamples to check. Open each coverage plot, then copy the line into mayo/settings/chromosome_lengths.py:"
+        print("\nSamples to check. Open each coverage plot / switches map, then copy the line into mayo/settings/chromosome_lengths.py:"
               "\n  RTG     -> rtg_list        (sample is removed from the analysis)"
               "\n  not RTG -> rtg_checked_ok  (sample is kept and not flagged again)")
         for _, r in to_check.iterrows():
             genotype = f", {r['genotype']}" if "genotype" in r else ""
-            print(f'    "{r["sample"]}",  # APSC {r["APSC"]:.2f}{genotype}')
-    dup = df[df["n_coverage_plots"] > 1]
-    if len(dup):
-        print(f"\nNote: {len(dup)} samples have more than one coverage plot (older runs); the newest was used: {', '.join(dup['sample'])}")
+            print(f'    "{r["sample"]}",  # {r["n_heterozygous_chromosomes"]} heterozygous chromosomes{genotype}')
     return df

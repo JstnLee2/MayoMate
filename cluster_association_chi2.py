@@ -110,6 +110,16 @@ def main():
         samples_SNVs, _switches_list, _chromosomes = pickle.load(fh)
 
     per_sample = count_associated_clusters(samples_SNVs, feature_column, include_het_chr=args.include_het_chr)
+    # genotype labels come from the CURRENT mayo/settings/sample_genotypes.py, not from the pickle, so
+    # relabeled samples move to their new genotype and commented-out samples are dropped completely
+    from mayo.settings import genotype_dict as genotype_dict_master
+    from mayo.settings import config as cfg
+    current = genotype_dict_master[cfg["genotype_dict"]]
+    dropped = sorted(set(per_sample["sample"]) - set(current))
+    if dropped:
+        log.info(f"Dropping {len(dropped)} sample(s) no longer in sample_genotypes.py: {', '.join(dropped)}")
+    per_sample = per_sample[per_sample["sample"].isin(current)].copy()
+    per_sample["genotype"] = per_sample["sample"].map(current)
     if args.remove_rtg:
         from mayo.settings import rtg_list
         per_sample = per_sample[~per_sample["sample"].isin(rtg_list)]

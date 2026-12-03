@@ -20,16 +20,19 @@ EXCLUDE_FROM_ANALYSIS.
 # genotype name  ->  color        (order here = order in plots)
 GENOTYPE_COLORS: dict[str, str] = {
     "ung1∆":             "tab:blue",
+    "ung1∆JT":           "#174a7c",     # dark tab:blue (JK2/JMT/JT30-37 set)
     "ung1∆fun30∆":       "tab:olive",
     "ung1∆mph1∆":        "tab:brown",
     "ung1∆msh2∆":        "tab:pink",
+    "ung1∆msh2∆JT":      "#a8558f",     # dark tab:pink (MSH2_/msh2e- set)
     "ung1∆msh3∆":        "tab:cyan",
     "ung1∆msh6∆":        "tab:orange",
     "ung1∆mlh1∆":        "tab:gray",
+    "ung1∆mlh1∆JT":      "#4d4d4d",     # dark tab:gray (mlh1u- set)
     "ung1∆rnh201∆":      "tab:cyan",
     "ung1∆rnh1∆":        "tab:red",
     "ung1∆rnh1∆rnh201∆": "tab:green",   # was missing from cluster_analysis.py; change if you like
-    "ung1∆ 37C_A3A":     "tab:orange",
+    "ung1∆ 37C":     "tab:orange",
     "ung1∆ 37C_EV":      "tab:orange",
     "ung1∆mlh2∆":        "tab:green",
     "ung1∆SNPless":      "tab:purple",
@@ -61,8 +64,14 @@ GENOTYPE_COLORS: dict[str, str] = {
 
 # Genotypes that have a color but are NOT part of the standard "all genotypes" analysis.
 EXCLUDE_FROM_ANALYSIS: list[str] = [
-    "ung1∆ 37C_A3A",
     "ung1∆ 37C_EV",
+    # SNPless genotypes: kept in the data (and in the per-genotype common-mutation filter, which uses
+    # all of GENOTYPE_COLORS) but left out of every comparison / "all genotypes" list.
+    
+    "ung1∆SNPlessmsh3∆",
+    "ung1∆SNPlessmsh3∆CLC",
+    "ung1∆SNPlessmsh6∆",
+    "ung1∆SNPlessmsh6∆CLC",
 ]
 
 # Genotype every other genotype is compared against in statistical tests.

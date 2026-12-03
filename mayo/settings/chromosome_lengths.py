@@ -1308,10 +1308,7 @@ sectors_spo13spo11_reduced = [
 ]
 
 rtg_list = [
-    "JL687_S2",
-    "JL955_S2",
-    "JL948_S2",
-    "JL800_S4",
+    
     "JL195_S2",
     "JL210_S2",
     "JL214 (R",
@@ -1319,6 +1316,148 @@ rtg_list = [
     "JL387_S3",
     "JL9_R1_0",  #based off switches map only
     "JL48_R1_", #based off switches map only
+
+    "JL406_S1", # by Mayomate script flagging as heterozygous.
+    "JL404_S1", # 13 heterozygous chromosomes (report_rtg_risk, 2026-12-01)
+    "JL539_S1", # by Mayomate script flagging as heterozygous.
+    "JL541_S1", # by Mayomate script flagging as heterozygous.
+    "JL544_S1", # by Mayomate script flagging as heterozygous.
+    "JL546_S3",
+    "JL587_S3",
+    "JL642_S5",
+    "JL647_S5", # by Mayomate script flagging as heterozygous.
+    "JL655_S6", # by Mayomate script flagging as heterozygous.
+    "JL656_S6", # by Mayomate script flagging as heterozygous.
+    "JL657_S1", # by Mayomate script flagging as heterozygous.
+    "JL658_S1", # by Mayomate script flagging as heterozygous.
+    "JL670_S3", # by Mayomate script flagging as heterozygous.
+    "JL679_S3", # by Mayomate script flagging as heterozygous.
+    "JL687_S3", # by Mayomate script flagging as heterozygous.
+    "JL690_S3", # by Mayomate script flagging as heterozygous.
+    "JL692_S3", # by Mayomate script flagging as heterozygous.
+    "JL744_S2",
+
+    "JL800_S4",
+    "JL815_S5", # by Mayomate script flagging as heterozygous.
+    "JL816_S5",
+    "JL828_S3",
+    "JL829_S3",
+    "JL830_S3",
+    "JL833_S3",
+    "JL837_S3",
+    "JL839_S3",
+    "JL840_S3",
+    "JL841_S3",
+    "JL842_S3",
+    "JL846_S3",
+    "JL847_S3",
+    "JL850_S3",
+    "JL852_S3",
+    "JL853_S3",
+    "JL854_S3",
+    "JL858_S3",
+
+    "JL903_S2",
+    "JL908_S2",
+    "JL909_S2",
+    "JL925_S2",
+    "JL929_S2",
+    "JL931_S2",
+    "JL932_S2",
+    "JL933_S2",
+    "JL939_S2",
+    "JL947_S2",
+    
+    "JL955_S2",
+    "JL948_S2",
+    "JL962_S2",
+    "JL963_S2", # not good switches map.
+    "JL964_S3", # not good switches map.
+    "JL967_S3", # not good switches map.
+    "JL971_S3", # by Mayomate script flagging as heterozygous.
+    "JL974_S3", # not good switches map.
+    "JL977_S3",
+    "JL0985_S", # by Mayomate script flagging as heterozygous.
+    "JL0986_S",
+    "JL0988_S",
+    "JL0990_S",
+    "JL0995_S",
+    "JL01005_",
+    "JL01022_",
+    "JL01030_",
+    "JL01042_",
+    "JL01046_",
+    "JL01057_",
+    "JL01061_", # by Mayomate script flagging as heterozygous.
+    "JL01063_",
+    "JL01065_",
+    "JL01070_",
+    "JL01072_",
+    "JL01073_",
+    "JL01077_",
+    "JL01080_",
+    "JL01082_", # This looks normal, but there are a lot of grey ticks. I don't know how it could be heterozygous, but homozygous on so many of the SNPs. I think it is homozygous, but I will keep it in the list for now.
+    "JL01083_", # Same as above
+    "JL01084_",
+    "JL01086_",
+    "JL01087_", 
+    "JL01089_",
+    "JL01092_", # same as above
+    "JL01093_", # not good switches map.
+    "JL01094_",
+    "JL01096_", # by Mayomate script flagging as heterozygous.
+    "JL01097_",
+    "JL01099_", # same as above
+    "JL01100_",
+    "JL01101_", # by Mayomate script flagging as heterozygous.
+    "JL01102_", # by Mayomate script flagging as heterozygous.
+    "JL01103_", # same as above
+    "JL01106_",
+    "JL01111_",
+    "JL01113_",
+    "JL01116_",
+    "JL01121_",
+
+    "JL01246_",
+    "JL01251_", # by Mayomate script flagging as heterozygous. Not truly msh3d.
+    "JL01261_", # by Mayomate script flagging as heterozygous. Also not truly msh3d.
+
+    "JL1776_S",
+    "JL1777_S",
+    "JL1778_S",
+    "JL1782_S",
+    "JL1786_S",
+    "JL1804_S",
+
+    "JL1812_S",
+
+    "JL1815_S",
+    "JL1816_S",
+    "JL1818_S",
+    "JL1820_S",
+    "JL1821_S",
+    "JL1822_S",
+    "JL1823_S",
+    "JL1824_S",
+    "JL1825_S",
+    "JL1827_S",
+    "JL1828_S",
+    "JL1831_S",
+    "JL1835_S",
+    "JL1836_S",
+    "JL1838_S",
+    "JL1839_S",
+    "JL1840_S",
+    "JL1841_S",
+    "JL1842_S",
+    "JL1843_S",
+    "JL1845_S",
+
+
+
+    
+
+
     "MSH2_7_C", # based off switches map, but also considered heterozygous by filtering.
     "HSMKR003",
     "HSMKR004",
@@ -1328,11 +1467,10 @@ rtg_list = [
     "RNHK039",
     "RNHKR056",
     "JL970_S3",
-    "JL962_S2",
     "JL1022_S",
     "JL587_S3",
     "JL01022_", # CLC re-call of JL1022_S (RTG)
-
+    "JL1011_S",
    "JK_92_CA",
     "JK2_48_G",
     "JK2_55_C",
@@ -1425,11 +1563,13 @@ rtg_list = [
     "mlh1u-29",
     "mlh1u-34",
     "mlh1u-35",
- 
-    "MSH2_3_C",
-    "MSH2_4_m",
-    "MSH2_6_C",
-    "MSH2_7_m",
+
+    "MSH2_1_c",
+    "MSH2_2_c", # JL added
+    "MSH2_3_c",
+    "MSH2_4_c",
+    "MSH2_6_c",
+    "MSH2_7_c",
     "MSH2_20_",
     "MSH2_21_",
     "msh2e-50",
@@ -1452,13 +1592,14 @@ rtg_list = [
 
     ]
 
-# Samples with low APSC (< 30) whose coverage plot you checked and found NOT to be RTG.
-# report_rtg_risk() (notebook cell 7) stops flagging them; they stay in the analysis.
+# Samples flagged by report_rtg_risk() (notebook cell 7: more than 7 heterozygous chromosomes)
+# that you checked and found NOT to be RTG. They are not flagged again and stay in the analysis.
 # Paste the line printed by report_rtg_risk() here, e.g.
-#     "JL587_S3",  # APSC 10.84, ung1∆SNPlessmsh2∆ - checked 2026-11-11, OK
-rtg_checked_ok = ["JL707_S2", 
+#     "JL1084_S",  # 11 heterozygous chromosomes, ung1∆msh6∆_NonSelected - checked 2026-11-30, OK
+# (entries up to JL1009_S were checked under the old low-coverage (APSC < 30) rule)
+rtg_checked_ok = ["JL707_S2",
                   "JL630_S3", 
-                  "JL939_S2", 
+ 
                   "JL1100_S", 
                   "JL613_S3", 
                   "JL145_R1", 

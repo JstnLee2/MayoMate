@@ -235,6 +235,17 @@ def createRecombinationMaps_cached(
     ordered = [results[i] for i in range(len(samples_parental_SNPs))]
     samples_parental_SNPs[:] = [s for s, _ in ordered]
 
+    # new samples were drawn above; draw cached samples too when their switches map is missing
+    if draw_map and saveMap:
+        from .base_functions import drawSNPMap
+        new_idx = {idx for idx, _, _, _ in todo}
+        missing = [s for i, s in enumerate(samples_parental_SNPs)
+                   if i not in new_idx and not os.path.exists(f"figures/switches/{s.name}_switches.png")]
+        if missing:
+            print(f"Drawing switches maps for {len(missing)} cached samples (figures/switches/)")
+        for s in missing:
+            drawSNPMap(s, df_chr_lengths, starts, saveMap=True, map_type="switches")
+
     # the combined text file is rewritten for ALL samples
     with open(snps_and_rec_ev_file, "w") as f:
         for s in samples_parental_SNPs:

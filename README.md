@@ -90,7 +90,7 @@ These run after the notebook (`run_mayomate.sge` runs them automatically) and re
 ### RTG samples and heterozygous / aneuploid chromosomes
 Return-to-growth (RTG) samples are diploids that entered meiosis and went back to mitotic growth. Their parental-SNP switches are not meiotic gene conversions or crossovers, so they are left out of the analysis.
 
-**Finding them.** Notebook cell 7 (`report_rtg_risk`) lists samples with an average per-SNP coverage (APSC) below 30 in `outputs/rtg_risk_report.csv`, with the path to each sample's coverage plot. Check each plot, then add the sample to one of two lists in `mayo/settings/chromosome_lengths.py`:
+**Finding them.** Notebook cell 7 (`report_rtg_risk`) lists samples with more than 7 heterozygous chromosomes in `outputs/rtg_risk_report.csv`, with the path to each sample's coverage plot and switches map. Check each sample, then add it to one of two lists in `mayo/settings/chromosome_lengths.py`:
 - `rtg_list`: RTG, removed from the analysis.
 - `rtg_checked_ok`: not RTG, kept, and not flagged again.
 

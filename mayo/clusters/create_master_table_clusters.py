@@ -9,6 +9,43 @@ import numpy as np
 import logging
 from typing import List, Dict, Literal
 
+# Per-sample heterozygous / aneuploid chromosome lists (written by base_functions.report_rtg_risk for every
+# sequenced sample). Used when remove_affected_chromosomes=True.
+AFFECTED_CHR_REPORT = "outputs/rtg_risk_report.csv"
+MITO_CHR = "ref|NC_001224|"
+N_NUCLEAR_CHR = 16
+
+
+def load_affected_chromosomes(report_path: str = AFFECTED_CHR_REPORT) -> Dict[str, set]:
+    """sample -> set of its heterozygous + aneuploid nuclear chromosomes, as RefSeq names ('ref|NC_001133|').
+
+    The mitochondrial chromosome is never counted as affected (same rule as build_master_sample_table.py).
+    """
+    report = pd.read_csv(report_path)
+
+    def parse(value) -> set:
+        if isinstance(value, str) and value.strip():
+            return {c.strip() for c in value.split(",") if c.strip() and c.strip() != MITO_CHR}
+        return set()
+
+    return {s: parse(h) | parse(a) for s, h, a in
+            zip(report["sample"], report["heterozygous_chromosomes"], report["aneuploid_chromosomes"])}
+
+
+def drop_affected_chromosome_rows(df: pd.DataFrame, affected: Dict[str, set], sample_col: str,
+                                  chrom_col: str, label: str) -> pd.DataFrame:
+    """Remove rows that sit on one of their sample's heterozygous / aneuploid chromosomes."""
+    keep = np.array([c not in affected.get(s, ()) for s, c in zip(df[sample_col], df[chrom_col])], dtype=bool)
+    logging.info(f"Removed {int((~keep).sum())} of {len(df)} {label} on heterozygous/aneuploid chromosomes "
+                 f"({df.loc[~keep, sample_col].nunique()} samples affected)")
+    return df[keep].copy()
+
+
+def fully_affected_samples(affected: Dict[str, set]) -> set:
+    """Samples whose every nuclear chromosome is heterozygous or aneuploid: nothing is left to analyse."""
+    return {s for s, chrs in affected.items() if len(chrs) >= N_NUCLEAR_CHR}
+
+
 def aggregate_anz5(df: pd.DataFrame) -> pd.DataFrame:
     """
     Aggregates the input DataFrame by grouping rows by 'Dataset_Cluster_ID' and applying various aggregation functions to the other columns.
@@ -274,6 +311,7 @@ def create_combined_cluster_table(
         association: bool|None = None,
         association_feature: Literal["GC", "CO", "both"] = "both",
         min_cluster_mutations: int = 2,
+        remove_affected_chromosomes: bool = False,
         ) -> None:
     """
     Creates a combined cluster table from ANZ5 and Pcorr data.
@@ -284,6 +322,9 @@ def create_combined_cluster_table(
         output_name: The name of the output file.
         files_loc: The location where intermediate files will be saved (default: "data/cluster_files").
         association: If True, only include clusters that are associated with a mutation (default: None).
+        remove_affected_chromosomes: If True (JT only), drop clusters, scattered mutations and clustered SNVs
+            on each sample's heterozygous / aneuploid chromosomes (from AFFECTED_CHR_REPORT) before counting,
+            and drop samples with all 16 nuclear chromosomes affected. Written to a separate "_clean" summary.
 
     Returns:
         None
@@ -294,6 +335,9 @@ def create_combined_cluster_table(
     from mayo.settings import config as cfg
 
     cluster_association_file = f'outputs/associations/{cluster_caller}/{snp_num}snp/master_clusters_association_{sig}_{snp_num}snp_10000.csv' #_7500
+
+    if remove_affected_chromosomes and cluster_caller != "JT":
+        raise NotImplementedError("remove_affected_chromosomes is only implemented for the JT cluster caller")
 
     if cluster_caller == "PMACD":
 
@@ -350,6 +394,15 @@ def create_combined_cluster_table(
         genotype_dict = {k: v for k, v in genotype_dict.items() if k not in rtg}
         df["genotype"] = df["sample"].map(genotype_dict).fillna("not found")
 
+        if remove_affected_chromosomes:
+            affected = load_affected_chromosomes()
+            logging.info(f"Removing heterozygous/aneuploid chromosomes listed in {AFFECTED_CHR_REPORT}")
+            not_listed = sorted(set(genotype_dict) - set(affected))
+            if not_listed:
+                logging.warning(f"{len(not_listed)} samples are not in {AFFECTED_CHR_REPORT}; nothing is removed "
+                                f"from them: {not_listed}")
+            df = drop_affected_chromosome_rows(df, affected, "sample", "Chromosome", "clusters")
+
         # CRITICAL! Still need make sure that cluster_ID is called the same... (critical)
         if association is not None:
             df = remove_not_assocaited_clusters(df, df_association=pd.read_csv(cluster_association_file), inverse=(not association), association_feature=association_feature)
@@ -373,10 +426,30 @@ def create_combined_cluster_table(
 
         #folowing 4 lines, fix issue where samples with 0 clusters would not have any mutations in output
         scattered_mutations_df = pd.read_csv(scattered_mutations_file, sep='\t', encoding='utf-16')
+        if remove_affected_chromosomes:
+            scattered_mutations_df = drop_affected_chromosome_rows(
+                scattered_mutations_df[scattered_mutations_df["Sample"].isin(df["Sample"])],
+                affected, "Sample", "Chromosome", "scattered mutations")
         scattered_mutations_df = scattered_mutations_df.groupby('Sample').size().reset_index(name='scattered_mutations')
         df = pd.merge(df, scattered_mutations_df, on='Sample', how='left').fillna(0)
-        df['mutations'] = df.apply(lambda x: x['scattered_mutations'] if x['scattered_mutations'] > x['mutations'] else x['mutations'], axis=1)
-    
+
+        if remove_affected_chromosomes:
+            # all_mutations in the cluster file is genome-wide (= scattered + clustered SNVs), so rebuild the
+            # total from the kept chromosomes only
+            clustered_snvs = pd.read_csv(f"data/new_clusters/clustered_mutations/clustered_SNVs_JT_10000_{sig}.tsv",
+                                         sep='\t', encoding='utf-16')
+            clustered_snvs = drop_affected_chromosome_rows(clustered_snvs[clustered_snvs["Sample"].isin(df["Sample"])],
+                                                           affected, "Sample", "Chromosome", "clustered SNVs")
+            df['mutations'] = df['scattered_mutations'] + df['Sample'].map(clustered_snvs.groupby('Sample').size()).fillna(0)
+
+            no_genome_left = sorted(fully_affected_samples(affected) & set(df['Sample']))
+            if no_genome_left:
+                logging.info(f"Dropping {len(no_genome_left)} samples with all {N_NUCLEAR_CHR} nuclear chromosomes "
+                             f"heterozygous/aneuploid: {no_genome_left}")
+                df = df[~df['Sample'].isin(no_genome_left)]
+        else:
+            df['mutations'] = df.apply(lambda x: x['scattered_mutations'] if x['scattered_mutations'] > x['mutations'] else x['mutations'], axis=1)
+
     else:
         raise ValueError("cluster_caller must be one of 'JT' or 'PMACD'")
 
@@ -386,12 +459,11 @@ def create_combined_cluster_table(
     #save the dataframe
     output_name = f"outputs/clusters/{cluster_caller}/{snp_num}snp/all_{cluster_caller}_cluster_data_pooled_master_{snp_num}snp_{sig}_{association_feature}.csv"
 
-    if association == None:
-        df.to_csv(f"{output_name[:-4]}_summary.csv", index=False)
-    elif association == True:
-        df.to_csv(f"{output_name[:-4]}_summary_associated.csv", index=False)
-    elif association == False:
-        df.to_csv(f"{output_name[:-4]}_summary_not_associated.csv", index=False)
+    association_suffix = {None: "", True: "_associated", False: "_not_associated"}[association]
+    clean_suffix = "_clean" if remove_affected_chromosomes else ""
+    summary_path = f"{output_name[:-4]}_summary{association_suffix}{clean_suffix}.csv"
+    df.to_csv(summary_path, index=False)
+    logging.info(f"Saved cluster summary for {df['Sample'].nunique()} samples to {summary_path}")
 
 ##########################################################################################
 if __name__ == "__main__":

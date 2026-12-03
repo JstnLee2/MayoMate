@@ -12,6 +12,14 @@ Settings: edit the block below, or override from the command line, e.g.
 
 Genotype names, colors and plot order come from mayo/settings/genotype_colors.py.
 
+Heterozygous / aneuploid chromosomes (REMOVE_AFFECTED_CHROMOSOMES = True, the default):
+    each sample's heterozygous and aneuploid nuclear chromosomes, as listed in outputs/rtg_risk_report.csv,
+    are removed before anything is counted: clusters, scattered mutations and clustered SNVs on them are
+    dropped, so clusters, ssDNA, mutations and averages cover the remaining chromosomes only. Samples with
+    all 16 nuclear chromosomes affected are left out. Outputs get a "_clean" suffix, so the unfiltered
+    summary that build_master_sample_table.py checks against is not overwritten.
+    Run with --keep-affected-chromosomes for the old, unfiltered behaviour.
+
 Outputs:
     outputs/logs/cluster_analysis.log                       full text log (all test results)
     outputs/clusters/stats_vs_<reference>_<settings>.csv    one row per genotype x metric with p-values
@@ -28,8 +36,9 @@ from mayo.clusters import conduct_cluster_data_analysis
 
 # ============================== SETTINGS ==============================
 REFERENCE_GENOTYPE = DEFAULT_REFERENCE   # genotype all others are compared against (default "ung1∆"); e.g. "ung1∆SNPless"
+# REFERENCE_GENOTYPE = "ung1∆SNPless"   # genotype all others are compared against (default "ung1∆"); e.g. "ung1∆SNPless"
 GENOTYPES = ANALYSIS_GENOTYPES           # genotypes to include; all by default. Or a list, e.g.
-# GENOTYPES = ['ung1∆', 'ung1∆msh2∆', 'ung1∆msh3∆', 'ung1∆msh6∆', 'ung1∆SNPless', 'ung1∆SNPlessmsh2∆']
+GENOTYPES = ['ung1∆', 'ung1∆mlh1∆', 'ung1∆msh2∆JT']
 FIGSIZE = None                           # None = scale with the number of genotypes, or e.g. (5, 5)
 
 SNP_NUM = 1
@@ -38,6 +47,8 @@ ASSOCIATION_FEATURE = "both" # "GC", "CO", "both"
 CLUSTER_CALLER = "JT" # JT or PMACD (deprecated)
 SIG = 0.0001 #JT; 0.01, 0.001, 0.0001, 0.00001
 PLOIDY = "all" # all, haploid, aneuploid
+REMOVE_AFFECTED_CHROMOSOMES = True # True: drop each sample's heterozygous + aneuploid chromosomes (outputs/rtg_risk_report.csv)
+                                   # before counting clusters/mutations; outputs get a "_clean" suffix
 min_cluster_mutations = 3
 LOG_FILE = "outputs/logs/cluster_analysis.log"
 # =====================================================================
@@ -51,6 +62,8 @@ def parse_args():
     p.add_argument("--snp-num", type=int, default=SNP_NUM)
     p.add_argument("--ploidy", default=PLOIDY, choices=["all", "haploid", "aneuploid"])
     p.add_argument("--log", default=LOG_FILE)
+    p.add_argument("--keep-affected-chromosomes", action="store_true",
+                   help="keep heterozygous/aneuploid chromosomes (overrides REMOVE_AFFECTED_CHROMOSOMES)")
     return p.parse_args()
 
 
@@ -73,7 +86,9 @@ if __name__ == '__main__':
     logger = logging.getLogger(__name__)
     logger.info(f"Reference genotype: {reference}")
     logger.info(f"Genotypes: {order}")
-    logger.info(f"SIG={args.sig}, SNP_NUM={args.snp_num}, ploidy={args.ploidy}, association={ASSOCIATION}, feature={ASSOCIATION_FEATURE}")
+    remove_affected = REMOVE_AFFECTED_CHROMOSOMES and not args.keep_affected_chromosomes
+    logger.info(f"SIG={args.sig}, SNP_NUM={args.snp_num}, ploidy={args.ploidy}, association={ASSOCIATION}, feature={ASSOCIATION_FEATURE}, "
+                f"remove_affected_chromosomes={remove_affected}")
 
     ### Part 1: Create combined cluster table
     # make sure the right cluster association is read in if you are using GC or CO
@@ -85,7 +100,8 @@ if __name__ == '__main__':
         genotype_dict_master = genotype_dict,
         association = ASSOCIATION, # None, True or False
         association_feature = ASSOCIATION_FEATURE,
-        min_cluster_mutations = min_cluster_mutations
+        min_cluster_mutations = min_cluster_mutations,
+        remove_affected_chromosomes = remove_affected,
         )
 
     ### Part 2: Conduct cluster data analysis (printed test results go to the same log file)
@@ -105,6 +121,7 @@ if __name__ == '__main__':
                 save_plt = True, # save the plot as a png file
                 save_plotly = False, # save the plot as an interactive html file,
                 genotypes_include = order,
+                remove_affected_chromosomes = remove_affected,
                 figsize = figsize,
                 order = order,
                 palette = palette,

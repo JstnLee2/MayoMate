@@ -1,6 +1,6 @@
 """Summarise read depth over the mismatch-repair genes and check it against the genotype labels.
 
-Reads the samtools bedcov files written by mmr_depth_check.sge (OUT_DIR/per_sample/*.bedcov)
+Reads the samtools bedcov files written by mmr_depth_check.sh (OUT_DIR/per_sample/*.bedcov)
 and, for every sample and gene, calls:
 
     DELETED    >= 90% of the ORF's 100 bp bins have (almost) no reads
@@ -14,32 +14,32 @@ no_read_interval in the output gives where the missing stretch starts and ends.
 The call is then compared with the genotype in mayo/settings/sample_genotypes.py
 (a gene is expected deleted when the genotype contains e.g. "msh2∆").
 
-Usage (run from the MayoMate folder; the .sge job does this for you):
+Usage (mmr_depth_check.sh runs this for you; by hand, e.g. to try other thresholds):
     python mmr_depth_check.py outputs/mmr_depth_check/<run>
     python mmr_depth_check.py <run> --name-chars 8 --lost-fraction 0.1 --min-depth 10
 """
 import argparse
+import importlib.util
+import re
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-# 1-based, inclusive (S288C R64-4-1, data/orf_coding.fasta). Keep in sync with GENES in mmr_depth_check.sge.
-GENES = {
-    "UNG1": (229734, 230813),
-    "MSH2": (147382, 150276),
-    "MSH3": (276764, 279820),
-    "MSH6": (640109, 643837),
-    "MLH1": (594886, 597195),
-}
+# Genes checked, in output order. Their coordinates come from the .bedcov files (set in mmr_depth_check.sh,
+# which shifts MSH3 by +2,723 bp for BAMs aligned to the lab reference with the ura3-29 reporter in chrIII).
+GENES = ["UNG1", "MSH2", "MSH3", "MSH6", "MLH1"]
 DELTA = "∆"  # the ∆ used in sample_genotypes.py
 
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("run_dir", type=Path, help="OUT_DIR of mmr_depth_check.sge (holds per_sample/)")
+    p.add_argument("run_dir", type=Path, help="OUT_DIR of mmr_depth_check.sh (holds per_sample/)")
     p.add_argument("--name-chars", type=int, default=8,
                    help="sample name = first N characters of the BAM name, as in the genotype dictionary (default 8)")
+    p.add_argument("--genotype-file", type=Path, default=None,
+                   help="file holding genotype_dict (default: sample_genotypes.py next to this script, "
+                        "else mayo/settings/sample_genotypes.py)")
     p.add_argument("--genotype-set", default="justin_set", help="which set in genotype_dict to use (default justin_set)")
     p.add_argument("--lost-fraction", type=float, default=0.10,
                    help="a bin has no reads when its depth < this x chromosome mean (default 0.10)")
@@ -94,9 +94,10 @@ def call_genes(d: pd.DataFrame, lost_fraction: float, min_depth: float,
                min_partial_bins: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     rows, bin_rows = [], []
     for (bam, gene), g in d.groupby(["bam", "gene"], sort=True):
-        s, e = GENES[gene]
+        orf = g[g.kind == "orf"].iloc[0]
+        s, e = int(orf.start0) + 1, int(orf.end)   # this BAM's coordinates (MSH3 shifts on the lab reference)
         chrom_depth = g.loc[g.kind == "chrom", "depth"].iloc[0]
-        orf_depth = g.loc[g.kind == "orf", "depth"].iloc[0]
+        orf_depth = orf.depth
         bins = g[g.kind == "bin"].sort_values("bin_start").copy()
         bin_size = int((bins.end - bins.start0).iloc[0])
         bins["rel_depth"] = bins.depth / chrom_depth if chrom_depth > 0 else float("nan")
@@ -112,7 +113,7 @@ def call_genes(d: pd.DataFrame, lost_fraction: float, min_depth: float,
             call = "PARTIAL"
         else:
             call = "PRESENT"
-        rows.append(dict(bam=bam, gene=gene, call=call, chrom_depth=round(chrom_depth, 1),
+        rows.append(dict(bam=bam, gene=gene, call=call, orf_start=s, orf_end=e, chrom_depth=round(chrom_depth, 1),
                          orf_depth=round(orf_depth, 1), orf_rel_depth=round(orf_depth / chrom_depth, 3) if chrom_depth else None,
                          frac_orf_bins_no_reads=round(frac_lost, 3), no_read_interval=interval))
         bins["bam"], bins["gene"] = bam, gene
@@ -139,10 +140,12 @@ def plot_profiles(bins: pd.DataFrame, calls: pd.DataFrame, out: Path):
 
     out.mkdir(exist_ok=True)
     info = calls.set_index(["bam", "gene"])
-    for gene, (s, e) in GENES.items():
+    for gene in GENES:
         b = bins[bins.gene == gene]
         if b.empty:
             continue
+        # Draw everything in the most common coordinates; BAMs aligned to the other reference are shifted onto them.
+        s, e = calls[calls.gene == gene][["orf_start", "orf_end"]].value_counts().idxmax()
         fig, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True, sharey=True)
         groups = [("labelled " + gene.lower() + DELTA, lambda r: r.expected_deleted and r.genotype != "NOT_IN_DICT"),
                   ("other genotypes", lambda r: (not r.expected_deleted) and r.genotype != "NOT_IN_DICT"),
@@ -156,7 +159,7 @@ def plot_profiles(bins: pd.DataFrame, calls: pd.DataFrame, out: Path):
                 n += 1
                 flagged = bool(r["mismatch"])
                 n_flag += flagged
-                ax.plot(bb.bin_start + 50, bb.rel_depth.clip(upper=2.5), lw=1.2 if flagged else 0.6,
+                ax.plot(bb.bin_start + 50 + (s - r.orf_start), bb.rel_depth.clip(upper=2.5), lw=1.2 if flagged else 0.6,
                         color="tab:red" if flagged else "0.4", alpha=0.9 if flagged else 0.25, zorder=3 if flagged else 2)
             ax.axvspan(s, e, color="tab:blue", alpha=0.08, zorder=1)
             ax.axhline(1, color="0.7", lw=0.5, ls="--")
@@ -170,26 +173,63 @@ def plot_profiles(bins: pd.DataFrame, calls: pd.DataFrame, out: Path):
         plt.close(fig)
 
 
+def sample_id(name: str):
+    """'JL581_S322_L005' -> 'JL581'; 'JL01231_S38' -> 'JL1231' (leading zeros dropped, as in the CLC re-analyses)."""
+    m = re.match(r"([A-Za-z]+)0*(\d+)", name)
+    return f"{m.group(1).upper()}{int(m.group(2))}" if m else None
+
+
+def match_genotype(bam: str, gdict: dict, name_chars: int):
+    """Genotype for a BAM, from its file name (genotypes are never read from the name itself).
+
+    1. The first `name_chars` characters, exactly as the notebook keys samples (e.g. 'JL581_S3').
+    2. Otherwise the bare sample ID ('JL581'), used only when every dictionary entry with that ID has
+       the same genotype (ignoring the 'CLC' suffix of re-analysed copies).
+    Returns (sample, genotype, matched_by).
+    """
+    key = bam[:name_chars]
+    if key in gdict:
+        return key, gdict[key], "file name prefix"
+    sid = sample_id(bam)
+    hits = {gt.removesuffix("CLC") for k, gt in gdict.items() if sid and sample_id(k) == sid}
+    if len(hits) == 1:
+        return sid, hits.pop(), "sample ID"
+    if len(hits) > 1:
+        return sid, "NOT_IN_DICT", f"sample ID is ambiguous: {sorted(hits)}"
+    return sid or key, "NOT_IN_DICT", "no match"
+
+
 def main():
     args = parse_args()
     run = args.run_dir
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from mayo.settings.sample_genotypes import genotype_dict
-
-    gdict = genotype_dict[args.genotype_set]
+    # Load only sample_genotypes.py (it has no imports), not the whole mayo package and its dependencies.
+    here = Path(__file__).resolve().parent
+    candidates = [args.genotype_file] if args.genotype_file else [
+        here / "sample_genotypes.py", here / "mayo" / "settings" / "sample_genotypes.py"]
+    genotype_file = next((f for f in candidates if f.is_file()), None)
+    if genotype_file is None:
+        sys.exit("!!! sample_genotypes.py not found; looked for: " + ", ".join(map(str, candidates)))
+    print(f"Genotypes from {genotype_file}")
+    spec = importlib.util.spec_from_file_location("sample_genotypes", genotype_file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    gdict = module.genotype_dict[args.genotype_set]
     d = load_bedcov(run / "per_sample")
     calls, bins = call_genes(d, args.lost_fraction, args.min_depth, args.min_partial_bins)
 
-    calls.insert(1, "sample", calls.bam.str[: args.name_chars])
-    calls.insert(2, "genotype", calls["sample"].map(gdict).fillna("NOT_IN_DICT"))
+    lookup = {bam: match_genotype(bam, gdict, args.name_chars) for bam in calls.bam.unique()}
+    calls.insert(1, "sample", calls.bam.map(lambda b: lookup[b][0]))
+    calls.insert(2, "genotype", calls.bam.map(lambda b: lookup[b][1]))
+    calls.insert(3, "matched_by", calls.bam.map(lambda b: lookup[b][2]))
     calls["expected_deleted"] = [f"{g.lower()}{DELTA}" in gt for g, gt in zip(calls.gene, calls.genotype)]
     calls["mismatch"] = calls.apply(mismatch, axis=1)
 
     calls.to_csv(run / "mmr_calls_long.tsv", sep="\t", index=False)
     bins.to_csv(run / "mmr_bins.tsv", sep="\t", index=False)
 
-    wide = calls.pivot(index=["bam", "sample", "genotype"], columns="gene", values="call")[list(GENES)]
-    wide["mismatch"] = calls.groupby(["bam", "sample", "genotype"])["mismatch"].apply(lambda x: "; ".join(f for f in x if f))
+    idx = ["bam", "sample", "genotype", "matched_by"]
+    wide = calls.pivot(index=idx, columns="gene", values="call")[list(GENES)]
+    wide["mismatch"] = calls.groupby(idx)["mismatch"].apply(lambda x: "; ".join(f for f in x if f))
     wide = wide.reset_index().sort_values(["genotype", "sample"])
     wide.to_csv(run / "mmr_calls_by_sample.tsv", sep="\t", index=False)
     wide[wide["mismatch"] != ""].to_csv(run / "mmr_mismatches.tsv", sep="\t", index=False)
@@ -202,8 +242,12 @@ def main():
     # --- screen report ---
     pd.set_option("display.width", 200)
     pd.set_option("display.max_rows", 500)
-    print(f"\n{wide.shape[0]} BAMs; {(wide.genotype == 'NOT_IN_DICT').sum()} not in genotype_dict['{args.genotype_set}'] "
-          f"(sample name = first {args.name_chars} characters of the BAM name)")
+    print(f"\n{wide.shape[0]} BAMs, genotype found by: {wide.matched_by.value_counts().to_dict()}")
+    unmatched = wide[wide.genotype == "NOT_IN_DICT"]
+    if len(unmatched):
+        print(f"   {len(unmatched)} BAMs have no genotype in genotype_dict['{args.genotype_set}'] (they are still "
+              f"called, but not checked against a label): {', '.join(unmatched.bam.head(15))}"
+              + (" ..." if len(unmatched) > 15 else ""))
     for gene in GENES:
         c = counts[(counts.gene == gene)]
         c = c[c.genotype.str.contains(gene.lower() + DELTA, regex=False) | (c.drop(columns=["gene", "genotype"]).get("DELETED", 0) > 0)

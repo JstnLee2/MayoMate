@@ -17,6 +17,7 @@ Usage (run from the MayoMate folder, with the environment activated):
     python run_notebook.py --list                   # print cell indices and first lines, then exit
     python run_notebook.py --rerun-all              # reprocess every sample (ignore the sample cache)
     python run_notebook.py --rerun JMT49_CK JMT50_CK  # reprocess only these samples
+    python run_notebook.py --fast                   # skip drawing switch/overlap maps (much faster)
 
 Only new samples are processed: the slow per-sample steps (import, filters, ploidy, recombination
 maps, JT clusters) are cached in outputs/sample_cache/ the first time a sample is run, and loaded from
@@ -201,6 +202,9 @@ def main():
                    help="reprocess every sample instead of loading already-processed samples from outputs/sample_cache")
     p.add_argument("--rerun", nargs="*", default=[], metavar="SAMPLE",
                    help="reprocess only these samples (8-character sample names, e.g. JMT49_CK)")
+    p.add_argument("--fast", action="store_true",
+                   help="fast run: skip drawing per-sample switch maps and cluster/switch overlap maps "
+                        "(sets FAST_RUN in the notebook; results are unchanged)")
     args = p.parse_args()
 
     nb_path = Path(args.notebook)
@@ -237,6 +241,8 @@ def main():
     # sample cache controls (read by mayo/sample_cache.py inside the kernel)
     os.environ["MAYO_RERUN_ALL"] = "1" if args.rerun_all else ""
     os.environ["MAYO_RERUN_SAMPLES"] = " ".join(args.rerun)
+    # map drawing switch (read as FAST_RUN in the notebook's first code cell)
+    os.environ["MAYO_FAST_RUN"] = "1" if args.fast else ""
 
     for c in nb.cells:
         if c.cell_type == "code":
@@ -260,6 +266,8 @@ def main():
         print(f"Sample cache      -> reprocessing {', '.join(args.rerun)}; other samples loaded from cache if present")
     else:
         print("Sample cache      -> only samples not processed before are run (outputs/sample_cache)")
+    if args.fast:
+        print("Fast run          -> map drawing skipped (FAST_RUN)")
     sys.stdout.flush()
 
     client = NotebookClient(

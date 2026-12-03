@@ -278,6 +278,35 @@ def add_median_labels(ax, df: pd.DataFrame, column: str, by: str = "genotype") -
     if highest > to_scaled(ymax):
         ax.set_ylim(top=from_scaled(highest))
 
+def add_n_labels(ax, df: pd.DataFrame | None = None, column: str | None = None, by: str = "genotype",
+                 fontsize: int = 11, counts: dict | None = None) -> None:
+    """
+    Writes "N=##" (number of samples with a value in `column`) just below the x axis, under each
+    genotype, and moves the genotype tick labels down to make room. Call it after the brackets and
+    median labels, which find the violins by their tick label text (left unchanged here).
+
+    Parameters:
+        ax: matplotlib Axes holding the plot (categorical x axis).
+        df (pandas.DataFrame): the plotted data; group names must match the x tick labels.
+        column (str): the plotted column.
+        by (str): the grouping column. Defaults to 'genotype'.
+        fontsize (int): font size of the N labels. Defaults to 11.
+        counts (dict): {tick label: N} to use instead of counting rows of df (e.g. when the plotted
+            rows are clusters, not samples). Defaults to None.
+    """
+    if counts is None:
+        counts = df.groupby(by)[column].count().to_dict()
+    gap = 3  # points between the axis and the N labels
+    for t in ax.get_xticklabels():
+        name, x = t.get_text(), t.get_position()[0]
+        n = int(counts.get(name, 0))
+        ax.annotate(f"N={n}", xy=(x, 0), xycoords=("data", "axes fraction"),
+                    xytext=(0, -gap), textcoords="offset points",
+                    ha="center", va="top", fontsize=fontsize, fontweight="bold", color="dimgray",
+                    annotation_clip=False)
+    # push the (rotated) genotype names below the N labels
+    ax.tick_params(axis="x", pad=gap + fontsize * 1.4)
+
 def plot_violin_plt(
         df: pd.DataFrame,
         column: str,
@@ -289,6 +318,7 @@ def plot_violin_plt(
         comparisons: list | None = None,
         show_ns: bool = False,
         show_medians: bool = True,
+        show_n: bool = True,
         max_genotypes_for_brackets: int = 8,
         **kwargs: dict
         ) -> None:
@@ -310,6 +340,7 @@ def plot_violin_plt(
             asterisks is drawn above the violins for each one. Defaults to None (no brackets).
         show_ns (bool): also draw brackets for non-significant (p >= 0.05) pairs, labelled "ns".
         show_medians (bool): write each genotype's median above its violin. Defaults to True.
+        show_n (bool): write "N=##" (number of samples) below each genotype. Defaults to True.
         max_genotypes_for_brackets (int): with more genotypes than this on the plot, only asterisks are
             written above the violins (no bracket lines), to keep busy plots readable. Defaults to 8.
 
@@ -416,6 +447,9 @@ def plot_violin_plt(
         add_significance_brackets(plt.gca(), comparisons, rename_dict=rename_dict, show_ns=show_ns,
                                   stars_only=n_plotted > max_genotypes_for_brackets)
 
+    if show_n:
+        add_n_labels(plt.gca(), df, column)
+
     plt.tight_layout()
 
     if save:
@@ -469,6 +503,7 @@ def plot_plotly(
     
     if save:
         name=f"{genotype1}_vs_{genotype2}_{column}_{root_fig_name}"
+        os.makedirs("figures/clusters/plotly", exist_ok=True)
         fig.write_html(f"figures/clusters/plotly/{name}", auto_open=False)
 
 def convert_columns_to_correct_type(df: pd.DataFrame) -> pd.DataFrame:
@@ -533,9 +568,13 @@ def  conduct_cluster_data_analysis(
         save_plotly: bool = True,
         genotypes_include: None | list = None,
         remove_RTG: bool = True,
+        remove_affected_chromosomes: bool = False,
         **kwargs: dict
         ) -> None:
-    
+    """remove_affected_chromosomes=True reads the "_clean" summary written by create_combined_cluster_table
+    (heterozygous / aneuploid chromosomes removed) and adds "_clean" to the figure and stats file names."""
+    from mayo.clusters.create_master_table_clusters import load_affected_chromosomes, fully_affected_samples
+
     from mayo.settings import haploid_samples
     from mayo.settings import rtg_list
     from mayo.settings import config as cfg
@@ -549,8 +588,9 @@ def  conduct_cluster_data_analysis(
     else:
         association_suffix = ''
 
-    filename = f"outputs/clusters/{cluster_caller}/{snp_num}snp/all_{cluster_caller}_cluster_data_pooled_master_{snp_num}snp_{sig}_{association_feature}_summary{association_suffix}.csv"
-    root_fig_name = f'{cluster_caller}_clusters_{sig}_{snp_num}snp_ploidy_{ploidy}_{association_feature}{association_suffix}'
+    clean_suffix = '_clean' if remove_affected_chromosomes else ''
+    filename = f"outputs/clusters/{cluster_caller}/{snp_num}snp/all_{cluster_caller}_cluster_data_pooled_master_{snp_num}snp_{sig}_{association_feature}_summary{association_suffix}{clean_suffix}.csv"
+    root_fig_name = f'{cluster_caller}_clusters_{sig}_{snp_num}snp_ploidy_{ploidy}_{association_feature}{association_suffix}{clean_suffix}'
 
     df = pd.read_csv(f"{filename}")
     print(f"Conducting cluster data analysis for {filename}")
@@ -562,6 +602,14 @@ def  conduct_cluster_data_analysis(
 
     if remove_RTG:
         df = df[~df['Sample'].isin(rtg_list)].copy()
+
+    if remove_affected_chromosomes:
+        # fill_in_missing_samples re-adds every genotype_dict sample; samples with no unaffected chromosome
+        # were dropped from the clean summary on purpose, so drop them again here
+        no_genome_left = fully_affected_samples(load_affected_chromosomes())
+        logging.info(f"Heterozygous/aneuploid chromosomes removed; excluding "
+                     f"{int(df['Sample'].isin(no_genome_left).sum())} samples with all 16 nuclear chromosomes affected")
+        df = df[~df['Sample'].isin(no_genome_left)].copy()
 
     #make sure samples are/ are not haploid if specified
     if ploidy == "all":
