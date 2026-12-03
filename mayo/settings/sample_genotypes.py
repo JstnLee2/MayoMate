@@ -921,140 +921,140 @@ genotype_dict = {
         "JL1844_S": "ung1∆msh3∆",
         "JL1845_S": "ung1∆msh3∆",
     
-        "JK2_1_CT": "ung1∆JT", #ura selected #copied
-        "JK2_2_TA": "ung1∆JT", #ura selected #copied
-        "JK2_3_CC": "ung1∆JT", #ura selected #copied
-        "JK2_4_TG": "ung1∆JT", #ura selected #copied
-        "JK2_5_GA": "ung1∆JT", #ura selected #copied
-        "JK2_6_TG": "ung1∆JT", #ura selected #copied
-        "JK2_7_GT": "ung1∆JT", #ura selected #copied
-        "JK2_9B_C": "ung1∆JT", #ura selected #copied
-        "JK2_11B_": "ung1∆JT", #ura selected #copied
-        "JK2_12B_": "ung1∆JT", #ura selected #copied
-        "JK2_13_G": "ung1∆JT", #ura selected #copied
-        "JK2_14_A": "ung1∆JT", #ura selected #copied
-        "JK2_18B_": "ung1∆JT", #ura selected #copied
-        "JK2_19B_": "ung1∆JT", #ura selected #copied
+        "JK2_1_CT": "ung1∆", #ura selected #copied
+        "JK2_2_TA": "ung1∆", #ura selected #copied
+        "JK2_3_CC": "ung1∆", #ura selected #copied
+        "JK2_4_TG": "ung1∆", #ura selected #copied
+        "JK2_5_GA": "ung1∆", #ura selected #copied
+        "JK2_6_TG": "ung1∆", #ura selected #copied
+        "JK2_7_GT": "ung1∆", #ura selected #copied
+        "JK2_9B_C": "ung1∆", #ura selected #copied
+        "JK2_11B_": "ung1∆", #ura selected #copied
+        "JK2_12B_": "ung1∆", #ura selected #copied
+        "JK2_13_G": "ung1∆", #ura selected #copied
+        "JK2_14_A": "ung1∆", #ura selected #copied
+        "JK2_18B_": "ung1∆", #ura selected #copied
+        "JK2_19B_": "ung1∆", #ura selected #copied
 
-        "JK2_55_C": "ung1∆JT", #ura selected #copied
-        "JK2_56_C": "ung1∆JT", #ura selected #copied
-        "JK2_57_A": "ung1∆JT", #ura selected #copied
-        "JK2_58_A": "ung1∆JT", #ura selected #copied
-        "JK2_59_C": "ung1∆JT", #ura selected #copied
-        "JK2_60_A": "ung1∆JT", #ura selected #copied
-        "JK2_61_C": "ung1∆JT", #ura selected #copied
-        "JK2_62_C": "ung1∆JT", #ura selected #copied
-        "JK2_63_A": "ung1∆JT", #ura selected #copied
-        "JK2_64_G": "ung1∆JT", #ura selected #copied
-        "JK2_65_C": "ung1∆JT", #ura selected #copied
-        "JK2_66_T": "ung1∆JT", #ura selected #copied
-        "JK2_67_G": "ung1∆JT", #ura selected #copied
-        "JK2_68_A": "ung1∆JT", #ura selected #copied
-        "JK2_69_A": "ung1∆JT", #ura selected #copied
-        "JK2_70_G": "ung1∆JT", #ura selected #copied
-        "JK2_71_C": "ung1∆JT", #ura selected #copied
-        "JK2_72_G": "ung1∆JT", #ura selected #copied
-        "JK2_73_G": "ung1∆JT", #ura selected #copied
-        "JK2_74_G": "ung1∆JT", #ura selected #copied
-        "JK2_75_A": "ung1∆JT", #ura selected #copied
-        "JK2_76_C": "ung1∆JT", #ura selected #copied
-        "JK2_77_C": "ung1∆JT", #ura selected #copied
-        "JK2_78_T": "ung1∆JT", #ura selected #copied
+        "JK2_55_C": "ung1∆", #ura selected #copied
+        "JK2_56_C": "ung1∆", #ura selected #copied
+        "JK2_57_A": "ung1∆", #ura selected #copied
+        "JK2_58_A": "ung1∆", #ura selected #copied
+        "JK2_59_C": "ung1∆", #ura selected #copied
+        "JK2_60_A": "ung1∆", #ura selected #copied
+        "JK2_61_C": "ung1∆", #ura selected #copied
+        "JK2_62_C": "ung1∆", #ura selected #copied
+        "JK2_63_A": "ung1∆", #ura selected #copied
+        "JK2_64_G": "ung1∆", #ura selected #copied
+        "JK2_65_C": "ung1∆", #ura selected #copied
+        "JK2_66_T": "ung1∆", #ura selected #copied
+        "JK2_67_G": "ung1∆", #ura selected #copied
+        "JK2_68_A": "ung1∆", #ura selected #copied
+        "JK2_69_A": "ung1∆", #ura selected #copied
+        "JK2_70_G": "ung1∆", #ura selected #copied
+        "JK2_71_C": "ung1∆", #ura selected #copied
+        "JK2_72_G": "ung1∆", #ura selected #copied
+        "JK2_73_G": "ung1∆", #ura selected #copied
+        "JK2_74_G": "ung1∆", #ura selected #copied
+        "JK2_75_A": "ung1∆", #ura selected #copied
+        "JK2_76_C": "ung1∆", #ura selected #copied
+        "JK2_77_C": "ung1∆", #ura selected #copied
+        "JK2_78_T": "ung1∆", #ura selected #copied
 
-        "JMT49_CK": "ung1∆JT", #copied
-        "JMT50_CK": "ung1∆JT", #copied
-        "JMT51_CK": "ung1∆JT", #copied
-        "JMT52_CK": "ung1∆JT", #copied
-        "JMT53_CK": "ung1∆JT", #copied
-        "JMT54_CK": "ung1∆JT", #copied
-        "JMT55_CK": "ung1∆JT", #copied
-        "JMT56_CK": "ung1∆JT", #copied
+        "JMT49_CK": "ung1∆", #copied
+        "JMT50_CK": "ung1∆", #copied
+        "JMT51_CK": "ung1∆", #copied
+        "JMT52_CK": "ung1∆", #copied
+        "JMT53_CK": "ung1∆", #copied
+        "JMT54_CK": "ung1∆", #copied
+        "JMT55_CK": "ung1∆", #copied
+        "JMT56_CK": "ung1∆", #copied
 
-        "JT30_CKD": "ung1∆JT", #ura selected #copied
-        "JT31_CKD": "ung1∆JT", #ura selected #copied
-        "JT32_CKD": "ung1∆JT", #ura selected #copied
-        "JT34_CKD": "ung1∆JT", #ura selected #copied
-        "JT35_CKD": "ung1∆JT", #ura selected #copied
-        "JT36_CKD": "ung1∆JT", #ura selected #copied
-        "JT37_CKD": "ung1∆JT", #ura selected #copied
+        "JT30_CKD": "ung1∆", #ura selected #copied
+        "JT31_CKD": "ung1∆", #ura selected #copied
+        "JT32_CKD": "ung1∆", #ura selected #copied
+        "JT34_CKD": "ung1∆", #ura selected #copied
+        "JT35_CKD": "ung1∆", #ura selected #copied
+        "JT36_CKD": "ung1∆", #ura selected #copied
+        "JT37_CKD": "ung1∆", #ura selected #copied
 
-        "MSH2_1_c": "ung1∆msh2∆JT",
-        "MSH2_2_c": "ung1∆msh2∆JT",
-        "MSH2_3_c": "ung1∆msh2∆JT",
-        "MSH2_4_c": "ung1∆msh2∆JT",
-        "MSH2_5_c": "ung1∆msh2∆JT",
+        "MSH2_1_c": "ung1∆msh2∆",
+        "MSH2_2_c": "ung1∆msh2∆",
+        "MSH2_3_c": "ung1∆msh2∆",
+        "MSH2_4_c": "ung1∆msh2∆",
+        "MSH2_5_c": "ung1∆msh2∆",
         
-        "MSH2_7_c": "ung1∆msh2∆JT",
-        "MSH2_8_c": "ung1∆msh2∆JT",
+        "MSH2_7_c": "ung1∆msh2∆",
+        "MSH2_8_c": "ung1∆msh2∆",
         # "MSH2_9_c": "ung1∆msh2∆", # May be poor sequencing results
-        "MSH2_10_": "ung1∆msh2∆JT",
-        "MSH2_11_": "ung1∆msh2∆JT",
-        "MSH2_12_": "ung1∆msh2∆JT",
-        "MSH2_13_": "ung1∆msh2∆JT",
-        "MSH2_14_": "ung1∆msh2∆JT",
-        "MSH2_15_": "ung1∆msh2∆JT",
-        "MSH2_16_": "ung1∆msh2∆JT",
-        "MSH2_17_": "ung1∆msh2∆JT",
-        "MSH2_18_": "ung1∆msh2∆JT",
-        "MSH2_19_": "ung1∆msh2∆JT",
+        "MSH2_10_": "ung1∆msh2∆",
+        "MSH2_11_": "ung1∆msh2∆",
+        "MSH2_12_": "ung1∆msh2∆",
+        "MSH2_13_": "ung1∆msh2∆",
+        "MSH2_14_": "ung1∆msh2∆",
+        "MSH2_15_": "ung1∆msh2∆",
+        "MSH2_16_": "ung1∆msh2∆",
+        "MSH2_17_": "ung1∆msh2∆",
+        "MSH2_18_": "ung1∆msh2∆",
+        "MSH2_19_": "ung1∆msh2∆",
         
-        "MSH2_21_": "ung1∆msh2∆JT",
-        "MSH2_22_": "ung1∆msh2∆JT",
-        "MSH2_23_": "ung1∆msh2∆JT",
+        "MSH2_21_": "ung1∆msh2∆",
+        "MSH2_22_": "ung1∆msh2∆",
+        "MSH2_23_": "ung1∆msh2∆",
         
-        "MSH2_25_": "ung1∆msh2∆JT",
-        "MSH2_26_": "ung1∆msh2∆JT",
-        "MSH2_27_": "ung1∆msh2∆JT",
-        "MSH2_28_": "ung1∆msh2∆JT",
-        "MSH2_29_": "ung1∆msh2∆JT",
-        "MSH2_30_": "ung1∆msh2∆JT",
-        "msh2e-29": "ung1∆msh2∆JT",
-        "msh2e-36": "ung1∆msh2∆JT",
-        "msh2e-38": "ung1∆msh2∆JT",
-        "msh2e-39": "ung1∆msh2∆JT",
-        "msh2e-40": "ung1∆msh2∆JT",
-        "msh2e-41": "ung1∆msh2∆JT",
-        "msh2e-44": "ung1∆msh2∆JT",
-        "msh2e-48": "ung1∆msh2∆JT",
-        "msh2e-49": "ung1∆msh2∆JT",
-        "msh2e-50": "ung1∆msh2∆JT",
-        "msh2e-51": "ung1∆msh2∆JT",
-        "msh2e-52": "ung1∆msh2∆JT",
-        "msh2e-53": "ung1∆msh2∆JT",
-        "msh2e-54": "ung1∆msh2∆JT",
-        "msh2e-55": "ung1∆msh2∆JT",
-        "msh2e-56": "ung1∆msh2∆JT",
-        "msh2e-57": "ung1∆msh2∆JT",
-        "msh2e-58": "ung1∆msh2∆JT",
-        "msh2e-59": "ung1∆msh2∆JT",
-        "msh2e-60": "ung1∆msh2∆JT",
-        "msh2e-61": "ung1∆msh2∆JT",
-        "msh2e-62": "ung1∆msh2∆JT",
-        "msh2e-63": "ung1∆msh2∆JT",
-        "msh2e-64": "ung1∆msh2∆JT",
+        "MSH2_25_": "ung1∆msh2∆",
+        "MSH2_26_": "ung1∆msh2∆",
+        "MSH2_27_": "ung1∆msh2∆",
+        "MSH2_28_": "ung1∆msh2∆",
+        "MSH2_29_": "ung1∆msh2∆",
+        "MSH2_30_": "ung1∆msh2∆",
+        "msh2e-29": "ung1∆msh2∆",
+        "msh2e-36": "ung1∆msh2∆",
+        "msh2e-38": "ung1∆msh2∆",
+        "msh2e-39": "ung1∆msh2∆",
+        "msh2e-40": "ung1∆msh2∆",
+        "msh2e-41": "ung1∆msh2∆",
+        "msh2e-44": "ung1∆msh2∆",
+        "msh2e-48": "ung1∆msh2∆",
+        "msh2e-49": "ung1∆msh2∆",
+        "msh2e-50": "ung1∆msh2∆",
+        "msh2e-51": "ung1∆msh2∆",
+        "msh2e-52": "ung1∆msh2∆",
+        "msh2e-53": "ung1∆msh2∆",
+        "msh2e-54": "ung1∆msh2∆",
+        "msh2e-55": "ung1∆msh2∆",
+        "msh2e-56": "ung1∆msh2∆",
+        "msh2e-57": "ung1∆msh2∆",
+        "msh2e-58": "ung1∆msh2∆",
+        "msh2e-59": "ung1∆msh2∆",
+        "msh2e-60": "ung1∆msh2∆",
+        "msh2e-61": "ung1∆msh2∆",
+        "msh2e-62": "ung1∆msh2∆",
+        "msh2e-63": "ung1∆msh2∆",
+        "msh2e-64": "ung1∆msh2∆",
 
-        "mlh1u-1_": "ung1∆mlh1∆JT",
-        "mlh1u-2_": "ung1∆mlh1∆JT",
-        "mlh1u-3_": "ung1∆mlh1∆JT",
-        "mlh1u-4_": "ung1∆mlh1∆JT",
-        "mlh1u-5_": "ung1∆mlh1∆JT",
-        "mlh1u-6_": "ung1∆mlh1∆JT",
-        "mlh1u-7_": "ung1∆mlh1∆JT",
-        "mlh1u-8_": "ung1∆mlh1∆JT",
-        "mlh1u-9_": "ung1∆mlh1∆JT",
-        "mlh1u-10": "ung1∆mlh1∆JT",
-        "mlh1u-11": "ung1∆mlh1∆JT",
-        "mlh1u-12": "ung1∆mlh1∆JT",
-        "mlh1u-25": "ung1∆mlh1∆JT",
-        "mlh1u-26": "ung1∆mlh1∆JT",
-        "mlh1u-28": "ung1∆mlh1∆JT",
-        "mlh1u-29": "ung1∆mlh1∆JT",
-        "mlh1u-31": "ung1∆mlh1∆JT",
-        "mlh1u-32": "ung1∆mlh1∆JT",
-        "mlh1u-34": "ung1∆mlh1∆JT",
-        "mlh1u-35": "ung1∆mlh1∆JT",
-        "mlh1u-36": "ung1∆mlh1∆JT",
-        "mlh1u-37": "ung1∆mlh1∆JT",
+        "mlh1u-1_": "ung1∆mlh1∆",
+        "mlh1u-2_": "ung1∆mlh1∆",
+        "mlh1u-3_": "ung1∆mlh1∆",
+        "mlh1u-4_": "ung1∆mlh1∆",
+        "mlh1u-5_": "ung1∆mlh1∆",
+        "mlh1u-6_": "ung1∆mlh1∆",
+        "mlh1u-7_": "ung1∆mlh1∆",
+        "mlh1u-8_": "ung1∆mlh1∆",
+        "mlh1u-9_": "ung1∆mlh1∆",
+        "mlh1u-10": "ung1∆mlh1∆",
+        "mlh1u-11": "ung1∆mlh1∆",
+        "mlh1u-12": "ung1∆mlh1∆",
+        "mlh1u-25": "ung1∆mlh1∆",
+        "mlh1u-26": "ung1∆mlh1∆",
+        "mlh1u-28": "ung1∆mlh1∆",
+        "mlh1u-29": "ung1∆mlh1∆",
+        "mlh1u-31": "ung1∆mlh1∆",
+        "mlh1u-32": "ung1∆mlh1∆",
+        "mlh1u-34": "ung1∆mlh1∆",
+        "mlh1u-35": "ung1∆mlh1∆",
+        "mlh1u-36": "ung1∆mlh1∆",
+        "mlh1u-37": "ung1∆mlh1∆",
 
         # "HSMKR001": "ung1∆ 37C_A3A", #2024 small heat shock 72 hr 37 Celsius
         # "HSMKR002": "ung1∆ 37C_A3A",

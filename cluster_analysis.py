@@ -38,7 +38,7 @@ from mayo.clusters import conduct_cluster_data_analysis
 REFERENCE_GENOTYPE = DEFAULT_REFERENCE   # genotype all others are compared against (default "ung1∆"); e.g. "ung1∆SNPless"
 # REFERENCE_GENOTYPE = "ung1∆SNPless"   # genotype all others are compared against (default "ung1∆"); e.g. "ung1∆SNPless"
 GENOTYPES = ANALYSIS_GENOTYPES           # genotypes to include; all by default. Or a list, e.g.
-GENOTYPES = ['ung1∆', 'ung1∆mlh1∆', 'ung1∆msh2∆JT']
+GENOTYPES = ['ung1∆', 'ung1∆mlh2∆']
 FIGSIZE = None                           # None = scale with the number of genotypes, or e.g. (5, 5)
 
 SNP_NUM = 1

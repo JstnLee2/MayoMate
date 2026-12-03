@@ -20,15 +20,16 @@ EXCLUDE_FROM_ANALYSIS.
 # genotype name  ->  color        (order here = order in plots)
 GENOTYPE_COLORS: dict[str, str] = {
     "ung1∆":             "tab:blue",
-    "ung1∆JT":           "#174a7c",     # dark tab:blue (JK2/JMT/JT30-37 set)
+    # JT sets merged into their base genotypes in sample_genotypes.py (2026-12-03); un-comment to split them again
+    # "ung1∆JT":           "#174a7c",     # dark tab:blue (JK2/JMT/JT30-37 set)
     "ung1∆fun30∆":       "tab:olive",
     "ung1∆mph1∆":        "tab:brown",
     "ung1∆msh2∆":        "tab:pink",
-    "ung1∆msh2∆JT":      "#a8558f",     # dark tab:pink (MSH2_/msh2e- set)
+    # "ung1∆msh2∆JT":      "#a8558f",     # dark tab:pink (MSH2_/msh2e- set)
     "ung1∆msh3∆":        "tab:cyan",
     "ung1∆msh6∆":        "tab:orange",
     "ung1∆mlh1∆":        "tab:gray",
-    "ung1∆mlh1∆JT":      "#4d4d4d",     # dark tab:gray (mlh1u- set)
+    # "ung1∆mlh1∆JT":      "#4d4d4d",     # dark tab:gray (mlh1u- set)
     "ung1∆rnh201∆":      "tab:cyan",
     "ung1∆rnh1∆":        "tab:red",
     "ung1∆rnh1∆rnh201∆": "tab:green",   # was missing from cluster_analysis.py; change if you like
