@@ -18,8 +18,14 @@ REFERENCE_GENOTYPE = DEFAULT_REFERENCE   # genotype all others are compared agai
 GENOTYPES = ANALYSIS_GENOTYPES           # genotypes to include; all by default. Or a list, e.g.
 # GENOTYPES = ["ung1∆SNPless", "ung1∆SNPlessmsh2∆"]
 # (the reference genotype is always added if it's missing, since it's needed for the tests)
+REMOVE_AFFECTED_CHROMOSOMES = True       # True: drop clusters on each sample's heterozygous + aneuploid chromosomes
+                                         # (outputs/rtg_risk_report.csv) and leave out samples with all 16 nuclear
+                                         # chromosomes affected; output CSVs and figures get a "_clean" suffix.
+                                         # Without this, all_clusters keeps those clusters while rec_associated /
+                                         # not_associated lose them (the association table has none on them).
 # Other settings (p-values, association types, sample sets) are in the __main__ block at the bottom.
 # Command line overrides:  python cluster_coordination.py --reference ung1∆SNPless --genotypes ung1∆SNPless ung1∆SNPlessmsh2∆
+#                          python cluster_coordination.py --keep-affected-chromosomes   (old, unfiltered behaviour)
 # =====================================================================
 
 # Logging is set up in the __main__ block, so importing this module (e.g. from
@@ -186,16 +192,18 @@ def get_cluster_dict(
 
     return clusters_df, cluster_dict
 
-def count_samples_per_genotype(genotypes: list, sample_set: str, remove_rtg: bool = True) -> dict:
+def count_samples_per_genotype(genotypes: list, sample_set: str, remove_rtg: bool = True,
+                               exclude: set = frozenset()) -> dict:
     """
     Number of samples of each genotype that go into the analysis for this sample_set
     (same selection as get_cluster_dict: RTG samples removed, haploid/aneuploid filter applied).
-    Samples without any clusters are counted too.
+    Samples without any clusters are counted too. Samples in `exclude` (e.g. those with every
+    nuclear chromosome heterozygous/aneuploid) are not counted.
     """
     from mayo.settings import rtg_list
     counts = {}
     for g in genotypes:
-        samples = [s for s, gt in genotype_dict.items() if gt == g]
+        samples = [s for s, gt in genotype_dict.items() if gt == g and s not in exclude]
         if remove_rtg:
             samples = [s for s in samples if s not in rtg_list]
         if sample_set == "haploid":
@@ -205,12 +213,70 @@ def count_samples_per_genotype(genotypes: list, sample_set: str, remove_rtg: boo
         counts[g] = len(samples)
     return counts
 
+def add_stars_in_stacked_bars(ax, plotted_df: pd.DataFrame, pvals: dict, fontsize: int = 16) -> None:
+    """
+    Writes significance asterisks in the middle of each stacked bar segment whose p-value
+    (vs. the reference genotype) is < 0.05 (* < 0.05, ** < 0.01, *** < 0.001, **** < 0.0001). plotted_df is the DataFrame the bars were drawn from
+    (index = genotypes, columns = cluster types, in plotting order); pvals is
+    {(genotype, cluster type): p}. Non-significant and untested segments get nothing.
+    """
+    import matplotlib.patheffects as pe
+    from mayo.clusters.visualize_all_cluster_data_summary import pval_to_stars
+    # pandas draws one bar container per column, each with one patch per row (genotype)
+    for category, container in zip(plotted_df.columns, ax.containers):
+        for genotype, patch in zip(plotted_df.index, container.patches):
+            stars = pval_to_stars(pvals.get((genotype, category)), max_stars=4)  # **** = p < 0.0001; more wouldn't fit
+            if stars == "ns" or patch.get_height() <= 0:
+                continue
+            ax.text(patch.get_x() + patch.get_width() / 2, patch.get_y() + patch.get_height() / 2,
+                    stars, ha="center", va="center", fontsize=fontsize, fontweight="bold", color="white",
+                    path_effects=[pe.withStroke(linewidth=2, foreground="black")], clip_on=False)
+
+def cluster_type_proportion_fisher(counts_df: pd.DataFrame, reference: str = REFERENCE_GENOTYPE) -> pd.DataFrame:
+    """
+    Fisher's exact test of each cluster type's share of clusters, each genotype vs. the reference.
+    counts_df: index = genotype, columns = cluster types, values = number of clusters.
+    For each genotype and type the 2x2 table is
+        [[clusters of this type, other clusters] for the genotype,
+         [clusters of this type, other clusters] for the reference].
+    Returns one row per genotype x cluster type with the p-value (NaN when it can't be tested).
+    """
+    from scipy.stats import fisher_exact
+    import numpy as np
+    rows = []
+    if reference not in counts_df.index:
+        logging.warning(f"Reference genotype '{reference}' has no clusters here; no cluster-type proportion tests.")
+        return pd.DataFrame(columns=['cluster_type', 'genotype', 'reference', 'n_type', 'n_total',
+                                     'n_type_ref', 'n_total_ref', 'p_val'])
+    ref = counts_df.loc[reference]
+    ref_total = ref.sum()
+    logging.info(f"Fisher's exact tests of cluster-type proportions vs. reference genotype: {reference}")
+    for genotype in genotype_order(counts_df.index):
+        if genotype == reference:
+            continue
+        row = counts_df.loc[genotype]
+        total = row.sum()
+        for cluster_type in counts_df.columns:
+            k, k_ref = int(row[cluster_type]), int(ref[cluster_type])
+            if total > 0 and ref_total > 0:
+                p = fisher_exact([[k, total - k], [k_ref, ref_total - k_ref]])[1]
+            else:
+                p = np.nan
+            logging.info(f"cluster_type: {cluster_type:18}, genotype: {genotype:15}, p: {p:.6g}, "
+                         f"{k}/{int(total)} vs. reference {k_ref}/{int(ref_total)}")
+            rows.append({'cluster_type': cluster_type, 'genotype': genotype, 'reference': reference,
+                         'n_type': k, 'n_total': int(total), 'n_type_ref': k_ref,
+                         'n_total_ref': int(ref_total), 'p_val': p})
+    return pd.DataFrame(rows)
+
 def plot_stacked_bar_chart_clusters(
         master_df_bar: pd.DataFrame,
         title: str = "Proportion of Cluster Types",
         order: list | None = None,
         save_name: str|None = None,
-        n_samples: dict | None = None) -> None:
+        n_samples: dict | None = None,
+        pvals: dict | None = None,
+        pval_note: str | None = None) -> None:
     """
     This function plots a stacked bar chart of cluster types by genotype.
 
@@ -220,6 +286,10 @@ def plot_stacked_bar_chart_clusters(
                           If None, the plot will not be saved. Default is None.
     n_samples (dict|None): {genotype: number of samples}; written as "N=##" under each bar.
                            Default is None (no N labels).
+    pvals (dict|None): {(genotype, cluster type): p-value vs. the reference genotype}. Asterisks
+                       (* p<0.05, ** p<0.01, ...) are written inside each significant bar segment.
+                       Default is None (no asterisks).
+    pval_note (str|None): short note on the test, written under the legend. Default is None.
 
     Returns:
     None: The function displays the plot and does not return any value.
@@ -276,6 +346,11 @@ def plot_stacked_bar_chart_clusters(
     plt.ylabel("% of Clusters", fontsize=20, fontweight='bold')
     plt.xticks(rotation=45, fontstyle='italic', fontsize=tick_fontsize, ha='right', rotation_mode='anchor')
     plt.legend(loc='center left', bbox_to_anchor=(1.0, 0.5), fontsize=12)
+    if pvals is not None:
+        add_stars_in_stacked_bars(ax, master_df_bar, pvals, fontsize=tick_fontsize - 2)
+        if pval_note:
+            ax.annotate(pval_note, xy=(1.01, 0.38), xycoords="axes fraction", ha="left", va="top",
+                        fontsize=11, color="dimgray", annotation_clip=False)
     if n_samples is not None:
         from mayo.clusters.visualize_all_cluster_data_summary import add_n_labels
         add_n_labels(ax, counts=n_samples, fontsize=tick_fontsize - 4)
@@ -527,17 +602,41 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Classify mutation clusters by switching pattern and compare genotypes.")
     parser.add_argument("--reference", default=REFERENCE_GENOTYPE, help=f"reference genotype (default: {REFERENCE_GENOTYPE})")
     parser.add_argument("--genotypes", nargs="+", default=None, help="genotypes to include (default: GENOTYPES at the top of this file)")
+    parser.add_argument("--keep-affected-chromosomes", action="store_true",
+                        help="keep heterozygous/aneuploid chromosomes (overrides REMOVE_AFFECTED_CHROMOSOMES)")
     cli = parser.parse_args()
     REFERENCE_GENOTYPE = cli.reference
     GENOTYPES = genotype_order(list(cli.genotypes or GENOTYPES))
     if REFERENCE_GENOTYPE not in GENOTYPES:
         GENOTYPES = genotype_order([REFERENCE_GENOTYPE] + GENOTYPES)
+    remove_affected = REMOVE_AFFECTED_CHROMOSOMES and not cli.keep_affected_chromosomes
+    clean_suffix = "_clean" if remove_affected else ""
     logging.info(f"Reference genotype: {REFERENCE_GENOTYPE}")
     logging.info(f"Genotypes: {GENOTYPES}")
-    print(f"Reference genotype: {REFERENCE_GENOTYPE} | genotypes: {GENOTYPES} | log: outputs/logs/cluster_coordination.log")
+    logging.info(f"remove_affected_chromosomes={remove_affected}")
+    print(f"Reference genotype: {REFERENCE_GENOTYPE} | genotypes: {GENOTYPES} | "
+          f"remove_affected_chromosomes: {remove_affected} | log: outputs/logs/cluster_coordination.log")
+
+    affected, no_genome_left = {}, set()
+    if remove_affected:
+        from mayo.clusters.create_master_table_clusters import (
+            AFFECTED_CHR_REPORT, load_affected_chromosomes, drop_affected_chromosome_rows, fully_affected_samples)
+        if cluster_caller != "JT":
+            raise NotImplementedError("remove_affected_chromosomes is only implemented for the JT cluster caller")
+        affected = load_affected_chromosomes()
+        no_genome_left = fully_affected_samples(affected)
+        logging.info(f"Removing heterozygous/aneuploid chromosomes listed in {AFFECTED_CHR_REPORT}")
+        not_listed = sorted(s for s, g in genotype_dict.items() if g in GENOTYPES and s not in affected)
+        if not_listed:
+            logging.warning(f"{len(not_listed)} samples are not in {AFFECTED_CHR_REPORT}; nothing is removed "
+                            f"from them: {not_listed}")
+        if no_genome_left:
+            logging.info(f"Leaving out {len(no_genome_left)} samples with every nuclear chromosome "
+                         f"heterozygous/aneuploid: {sorted(no_genome_left)}")
 
     meta_master_df = pd.DataFrame()
     meta_test_df = pd.DataFrame()
+    meta_fisher_df = pd.DataFrame()
     for snp_support in snp_support_vals:
         for cluster_association in cluster_associations:
             for sample_set in sample_sets:
@@ -559,6 +658,10 @@ if __name__ == "__main__":
                         CLUSTER_DATA_FILE = f"data/new_clusters/clustered_mutations/clustered_SNVs_JT_10000_{cluster_data_dir}.tsv"
                         df = pd.read_csv(CLUSTER_DATA_FILE, sep='\t', encoding='utf-16')
                         df = add_genotype_column_JT(df, genotype_dict)
+                        if remove_affected:
+                            # all SNVs of a cluster are on one chromosome, so this removes whole clusters
+                            df = drop_affected_chromosome_rows(df, affected, "Sample", "Chromosome", "clustered SNVs")
+                            df = df[~df["Sample"].isin(no_genome_left)]
                         df["Cluster_Pvalue"] = cluster_data_dir
                         df = df.rename(columns={
                             "Reference": "Reference_Allele",
@@ -608,7 +711,7 @@ if __name__ == "__main__":
                         print(msg)
                         continue
 
-                    n_samples = count_samples_per_genotype(GENOTYPES, sample_set)
+                    n_samples = count_samples_per_genotype(GENOTYPES, sample_set, exclude=no_genome_left)
 
                     #rename the columns
                     master_df_bar = master_df.copy()
@@ -679,11 +782,22 @@ if __name__ == "__main__":
                         total_clusters = master_df_bar.loc[genotype].sum()
                         logging.info(f"Total clusters for genotype {genotype}: {total_clusters}")
 
+                    # share of each cluster type, each genotype vs. the reference (Fisher's exact test)
+                    fisher_df = cluster_type_proportion_fisher(master_df_bar[categories], reference=REFERENCE_GENOTYPE)
+                    for col, val in [("cluster_caller", cluster_caller), ("cluster_distance", cluster_distance),
+                                     ("cluster_p_val", cluster_data_dir), ("sample_set", sample_set),
+                                     ("cluster_association", cluster_association),
+                                     ("association_feature", association_feature), ("snp_support", snp_support)]:
+                        fisher_df[col] = val
+                    meta_fisher_df = pd.concat([meta_fisher_df, fisher_df], ignore_index=True)
+
                     plot_stacked_bar_chart_clusters(
-                        proportion_master_df_bar, 
-                        save_name=f"figures/cluster_types_by_pval/{cluster_caller}/cluster_types_by_genotype_stacked_bar_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp_proportion_number_of_clusters.png",
+                        proportion_master_df_bar,
+                        save_name=f"figures/cluster_types_by_pval/{cluster_caller}/cluster_types_by_genotype_stacked_bar_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp_proportion_number_of_clusters{clean_suffix}.png",
                         order=GENOTYPES,
-                        n_samples=n_samples)
+                        n_samples=n_samples,
+                        pvals={(r.genotype, r.cluster_type): r.p_val for r in fisher_df.itertuples()},
+                        pval_note=f"* vs. {REFERENCE_GENOTYPE}\n(Fisher's exact test,\nshare of clusters)")
 
                     master_df['cluster_type'] = master_df['cluster_type'].replace({
                         'non_switching_C':             'C-tract',
@@ -714,7 +828,7 @@ if __name__ == "__main__":
                     
                     plot_cluster_length(
                         master_df,
-                        save_name=f"figures/cluster_length_violin_by_pval/{cluster_caller}/cluster_length_violinplot_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp.png",
+                        save_name=f"figures/cluster_length_violin_by_pval/{cluster_caller}/cluster_length_violinplot_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp{clean_suffix}.png",
                         n_samples=n_samples)
 
                     proportion_ssdna_df = master_df.groupby(['genotype', 'cluster_type'])['cluster_length'].sum().reset_index().copy()
@@ -727,12 +841,17 @@ if __name__ == "__main__":
                     logging.info("proportion of ssDNA contributed by cluster type by genotype")
                     logging.info(proportion_ssdna_df)
 
+                    # cluster length per cluster type, each genotype vs. the reference (Mann-Whitney U)
+                    test_df = cluster_type_mann_whitney(master_df, reference=REFERENCE_GENOTYPE)
+
                     plot_stacked_bar_chart_clusters(
-                        proportion_ssdna_df, 
-                        save_name=f"figures/cluster_types_by_pval/{cluster_caller}/cluster_types_by_genotype_stacked_bar_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp_proportion_ssdna.png",
+                        proportion_ssdna_df,
+                        save_name=f"figures/cluster_types_by_pval/{cluster_caller}/cluster_types_by_genotype_stacked_bar_{sample_set}_{cluster_association}_{association_feature}_{cluster_data_dir}_{snp_support}snp_proportion_ssdna{clean_suffix}.png",
                         title="ssDNA Contribution by Cluster Type",
                         order=GENOTYPES,
-                        n_samples=n_samples)
+                        n_samples=n_samples,
+                        pvals={(r.genotype, r.cluster_type): r.p_val for r in test_df.itertuples()},
+                        pval_note=f"* vs. {REFERENCE_GENOTYPE}\n(Mann-Whitney U,\ncluster length)")
                     
                     master_df["genotype"] = master_df["genotype"].replace({
                         "ung1∆":         "ung1∆", 
@@ -749,7 +868,6 @@ if __name__ == "__main__":
                     master_df["snp_support"] = snp_support
                     meta_master_df = pd.concat([meta_master_df, master_df], ignore_index=True)
 
-                    test_df = cluster_type_mann_whitney(master_df, reference=REFERENCE_GENOTYPE)
                     test_df["cluster_caller"] = cluster_caller
                     test_df["cluster_distance"] = cluster_distance
                     test_df["cluster_p_val"] = cluster_data_dir
@@ -759,8 +877,9 @@ if __name__ == "__main__":
                     test_df["snp_support"] = snp_support
                     meta_test_df = pd.concat([meta_test_df, test_df], ignore_index=True)
 
-    meta_master_df.to_csv(f"outputs/cluster_length_meta_df_{cluster_caller}.csv", encoding='utf-16', sep='\t', index=False)
-    meta_test_df.to_csv(f"outputs/cluster_length_meta_test_df_{cluster_caller}_vs_{REFERENCE_GENOTYPE}.csv", encoding='utf-16', sep='\t', index=False)
+    meta_master_df.to_csv(f"outputs/cluster_length_meta_df_{cluster_caller}{clean_suffix}.csv", encoding='utf-16', sep='\t', index=False)
+    meta_test_df.to_csv(f"outputs/cluster_length_meta_test_df_{cluster_caller}_vs_{REFERENCE_GENOTYPE}{clean_suffix}.csv", encoding='utf-16', sep='\t', index=False)
+    meta_fisher_df.to_csv(f"outputs/cluster_type_proportion_fisher_{cluster_caller}_vs_{REFERENCE_GENOTYPE}{clean_suffix}.csv", encoding='utf-16', sep='\t', index=False)
     from mayo.log_archive import keep_log_copy
     logging.info("Done.")
     print(f"Done. Log: outputs/logs/cluster_coordination.log (copy kept at {keep_log_copy('outputs/logs/cluster_coordination.log')})")
