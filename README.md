@@ -86,6 +86,7 @@ These run after the notebook (`run_mayomate.sge` runs them automatically) and re
 | `cluster_analysis.py` | Analyzes called mutation clusters and compares cluster statistics between mutants. Uses `config_cluster`. |
 | `cluster_coordination.py` | Classifies mutation clusters by their relation to recombination switches (for example "single-switch", "non-switching", "multiple-switch") and plots their ssDNA contributions. |
 | `cluster_association_chi2.py` | Chi-squared test of recombination-associated clusters, each genotype vs. the reference genotype. Reads the notebook's saved pickle. |
+| `affected_chr_counts.py` | Counts heterozygous and aneuploid chromosomes per sample and per genotype after RTG removal, and how many samples each genotype lost as RTG. Reads `outputs/rtg_risk_report.csv`. Not run by `run_mayomate.sge`; run it yourself. |
 
 ### RTG samples and heterozygous / aneuploid chromosomes
 Return-to-growth (RTG) samples are diploids that entered meiosis and went back to mitotic growth. Their parental-SNP switches are not meiotic gene conversions or crossovers, so they are left out of the analysis.
